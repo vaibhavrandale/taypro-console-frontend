@@ -1,5 +1,6 @@
 import axios from "axios";
 import { useEffect, useRef, useState, useCallback, useReducer } from "react";
+import { robotMarkerIcon } from "./robotMarkerIcon";
 
 /* ─── Leaflet lazy-loader (singleton) ──────────────────────── */
 const loadLeaflet = (() => {
@@ -391,25 +392,7 @@ export default function GatewayMap({
         : "#888";
       const isRobotOnline = Number(robot.lora_state) === 1;
       const robotColor = isRobotOnline ? CLR.robotOnline : CLR.robotOffline;
-      const robotIconHtml = `
-        <div style="position:relative;width:5px;height:5px;">
-          <div style="position:absolute;inset:0;border-radius:4px;
-            background:${robotColor};opacity:.25;
-            animation:gwPulse 2.4s ease-out infinite;"></div>
-          <div style="position:absolute;top:50%;left:50%;
-            transform:translate(-50%,-50%) rotate(45deg);
-            width:6px;height:6px;
-            background:${robotColor};border:2px solid #fff;
-            box-shadow:0 0 8px ${robotColor},0 0 16px ${robotColor};"></div>
-        </div>`;
-
-      const robotIcon = L.divIcon({
-        html: robotIconHtml,
-        className: "",
-        iconSize: [6, 6],
-        iconAnchor: [3, 3],
-        popupAnchor: [0, -14],
-      });
+      const robotIcon = robotMarkerIcon(L, robot);
 
       const robotMarker = L.marker([lat, lng], { icon: robotIcon }).addTo(map);
       const distance = calculateDistance(

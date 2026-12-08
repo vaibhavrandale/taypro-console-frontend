@@ -1,4 +1,5 @@
 import RobotNoLink from "../../components/RobotNoLink";
+import { robotMarkerIcon } from "../../components/robotMarkerIcon";
 import React, {
   useCallback,
   useEffect,
@@ -69,23 +70,8 @@ const STYLES = `
   .rlm-suggest-item:last-child { border-bottom: none; }
 `;
 
-function robotIcon(selected) {
-  const color = selected ? SELECTED_COLOR : ROBOT_COLOR;
-  const size = selected ? 18 : 10;
-  return L.divIcon({
-    className: "",
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -size / 2 - 4],
-    html: `<div style="
-      width:${size}px;height:${size}px;
-      transform:rotate(45deg);
-      background:${color};
-      border:2px solid #fff;
-      box-shadow:0 0 10px ${color},0 0 18px ${color};
-      ${selected ? "animation:rlmPulse 1.2s ease-out infinite;" : ""}
-    "></div>`,
-  });
+function robotIcon(robot, selected) {
+  return robotMarkerIcon(L, robot, { selected });
 }
 
 function MapReady({ onReady }) {
@@ -191,7 +177,7 @@ function RobotMarker({ robot, selected, onSelect, markerRefs }) {
   return (
     <Marker
       position={[lat, lng]}
-      icon={robotIcon(isSelected)}
+      icon={robotIcon(robot, isSelected)}
       zIndexOffset={isSelected ? 1000 : 0}
       eventHandlers={{
         click: () => onSelect(robot),
