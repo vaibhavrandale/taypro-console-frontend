@@ -2882,6 +2882,11 @@ const _nav = [
           },
           {
             component: CNavItem,
+            name: "Replace LoRa",
+            to: "/site-technician/replace-lora",
+          },
+          {
+            component: CNavItem,
             name: "DPR",
             to: "/site-technician/dpr",
           },

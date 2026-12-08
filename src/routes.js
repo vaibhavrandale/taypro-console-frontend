@@ -38,6 +38,7 @@ import SiteTechnicianSites from "./views/site-technician/cleaninglog/SiteTechnic
 import SiteTechnicianCleaningLog from "./views/site-technician/cleaninglog/SiteTechnicianCleaningLog";
 import SiteTechnicianServiceTicketDashboard from "./views/site-technician/service-tickets/SiteTechnicianServiceTicketDashboard";
 import SiteTechnicianCreateServiceTicket from "./views/site-technician/service-tickets/SiteTechnicianCreateServiceTicket";
+import SiteTechnicianReplaceLora from "./views/site-technician/replace-lora/SiteTechnicianReplaceLora";
 import SiteTechnicianDprDashboard from "./views/site-technician/dpr/SiteTechnicianDprDashboard";
 import SiteTechnicianAddDpr from "./views/site-technician/dpr/SiteTechnicianAddDpr";
 import InventoryTab from "./views/site-technician/inventories/SiteTechnicianInventories";
@@ -8541,6 +8542,15 @@ const routes = [
     element: (
       <SiteTechnicianRoute>
         <SiteTechnicianServiceTicketDashboard />
+      </SiteTechnicianRoute>
+    ),
+  },
+  {
+    path: "/site-technician/replace-lora",
+    name: "Replace LoRa",
+    element: (
+      <SiteTechnicianRoute>
+        <SiteTechnicianReplaceLora />
       </SiteTechnicianRoute>
     ),
   },

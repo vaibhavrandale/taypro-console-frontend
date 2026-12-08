@@ -269,6 +269,14 @@ const LoraConfiguration = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
+  const [picked, setPicked] = useState({});
+  const [bulkSite, setBulkSite] = useState("");
+  const [bulkStatus, setBulkStatus] = useState("");
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [dispatchSite, setDispatchSite] = useState("");
+  const [dispatching, setDispatching] = useState(false);
 
   const fetchloraconfigurations = async () => {
     let pagination = {
@@ -536,6 +544,95 @@ const LoraConfiguration = () => {
     }
   };
 
+  const pickedIds = Object.keys(picked).filter((id) => picked[id]);
+  const allVisiblePicked =
+    filteredData.length > 0 &&
+    filteredData.every((item) => picked[item._id]);
+
+  const togglePicked = (item) => {
+    setPicked((current) => {
+      const next = { ...current };
+      if (next[item._id]) delete next[item._id];
+      else next[item._id] = item;
+      return next;
+    });
+  };
+
+  const toggleVisible = () => {
+    setPicked((current) => {
+      const next = { ...current };
+      filteredData.forEach((item) => {
+        if (allVisiblePicked) delete next[item._id];
+        else next[item._id] = item;
+      });
+      return next;
+    });
+  };
+
+  const applyBulk = async () => {
+    if (!pickedIds.length) {
+      toast.error("Select at least one LoRa");
+      return;
+    }
+    if (!bulkSite && !bulkStatus) {
+      toast.error("Choose a site or a status");
+      return;
+    }
+    setBulkSaving(true);
+    try {
+      const { data } = await axios.post(
+        "/api/v1/loraconfigurations/bulk-update",
+        {
+          ids: pickedIds,
+          ...(bulkSite ? { site_id: bulkSite } : {}),
+          ...(bulkStatus ? { status: bulkStatus } : {}),
+        },
+        { withCredentials: true },
+      );
+      toast.success(data.message || "LoRa PCBs updated");
+      setPicked({});
+      setBulkSite("");
+      setBulkStatus("");
+      setBulkOpen(false);
+      await fetchloraconfigurations();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Bulk update failed");
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
+  const dispatchSelected = async () => {
+    if (!pickedIds.length) {
+      toast.error("Select at least one LoRa");
+      return;
+    }
+    if (!dispatchSite) {
+      toast.error("Select a site");
+      return;
+    }
+    setDispatching(true);
+    try {
+      const { data } = await axios.post(
+        "/api/v1/loraconfigurations/dispatch",
+        {
+          site_id: dispatchSite,
+          serials: Object.values(picked).map((item) => Number(item.serial)),
+        },
+        { withCredentials: true },
+      );
+      toast.success(data.message || "LoRa PCBs sent");
+      setPicked({});
+      setDispatchSite("");
+      setDispatchOpen(false);
+      await fetchloraconfigurations();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not dispatch LoRa PCBs");
+    } finally {
+      setDispatching(false);
+    }
+  };
+
   return (
     <div className="">
       <div className="d-flex justify-content-between align-items-center">
@@ -543,14 +640,26 @@ const LoraConfiguration = () => {
         {/* {!["Master User", "Project User", "Service User"].includes(
           userInfo?.role
         ) && ( */}
-        <CButton
-          color="success"
-          size="sm"
-          className="text-white"
-          onClick={openAddModal}
-        >
-          + Add New
-        </CButton>
+        <div className="d-flex gap-2">
+          <CButton
+            color="success"
+            size="sm"
+            className="text-white"
+            onClick={openAddModal}
+          >
+            + Add New
+          </CButton>
+          {pickedIds.length > 0 && (
+            <>
+              <CButton color="primary" size="sm" onClick={() => setBulkOpen(true)}>
+                Update {pickedIds.length} selected
+              </CButton>
+              <CButton color="info" size="sm" className="text-white" onClick={() => setDispatchOpen(true)}>
+                Dispatch {pickedIds.length}
+              </CButton>
+            </>
+          )}
+        </div>
         {/* )} */}
       </div>
       {/* Add Modal */}
@@ -616,9 +725,186 @@ const LoraConfiguration = () => {
           />
         </CCol>
       </CRow>
+      <CModal
+        visible={bulkOpen}
+        onClose={() => !bulkSaving && setBulkOpen(false)}
+        backdrop="static"
+        size="lg"
+      >
+        <CModalHeader closeButton={false}>
+          <CModalTitle>Update {pickedIds.length} LoRa</CModalTitle>
+          <button
+            type="button"
+            className="border-0 ms-auto py-0 px-1"
+            onClick={() => !bulkSaving && setBulkOpen(false)}
+            style={{ background: "none" }}
+          >
+            <CIcon icon={cilX} size="lg" />
+          </button>
+        </CModalHeader>
+        <CModalBody>
+          <CTable bordered hover responsive className="text-center mb-3">
+            <CTableHead color="secondary">
+              <CTableRow>
+                <CTableHeaderCell>Lora No</CTableHeaderCell>
+                <CTableHeaderCell>DevEUI</CTableHeaderCell>
+                <CTableHeaderCell>Current Site</CTableHeaderCell>
+                <CTableHeaderCell>Current Status</CTableHeaderCell>
+              </CTableRow>
+            </CTableHead>
+            <CTableBody>
+              {Object.values(picked).map((item) => (
+                <CTableRow key={item._id}>
+                  <CTableDataCell>{item.serial}</CTableDataCell>
+                  <CTableDataCell>{item.deveui || "—"}</CTableDataCell>
+                  <CTableDataCell>{item.site_id || "—"}</CTableDataCell>
+                  <CTableDataCell>
+                    <CBadge
+                      color={
+                        item.status === "available"
+                          ? "warning"
+                          : item.status === "in-use"
+                            ? "success"
+                            : "danger"
+                      }
+                    >
+                      {item.status}
+                    </CBadge>
+                  </CTableDataCell>
+                </CTableRow>
+              ))}
+            </CTableBody>
+          </CTable>
+          <CRow>
+            <CCol md={6}>
+              <CFormLabel>Site ID</CFormLabel>
+              <SiteSelect
+                value={bulkSite}
+                persist={false}
+                placeholder="Select site"
+                onChange={setBulkSite}
+              />
+            </CCol>
+            <CCol md={6}>
+              <CFormLabel>Status</CFormLabel>
+              <CFormSelect
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value)}
+              >
+                <option value="">Keep current status</option>
+                <option value="available">available</option>
+                <option value="in-use">in-use</option>
+                <option value="faulty">faulty</option>
+              </CFormSelect>
+            </CCol>
+          </CRow>
+        </CModalBody>
+        <CModalFooter>
+          <CButton
+            color="secondary"
+            size="sm"
+            disabled={bulkSaving}
+            onClick={() => setBulkOpen(false)}
+          >
+            Cancel
+          </CButton>
+          <CButton
+            color="primary"
+            size="sm"
+            disabled={bulkSaving}
+            onClick={applyBulk}
+          >
+            {bulkSaving ? "Updating..." : "Update"}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+      <CModal
+        visible={dispatchOpen}
+        onClose={() => !dispatching && setDispatchOpen(false)}
+        backdrop="static"
+        size="lg"
+      >
+        <CModalHeader closeButton={false}>
+          <CModalTitle>Dispatch {pickedIds.length} LoRa</CModalTitle>
+          <button
+            type="button"
+            className="border-0 ms-auto py-0 px-1"
+            onClick={() => !dispatching && setDispatchOpen(false)}
+            style={{ background: "none" }}
+          >
+            <CIcon icon={cilX} size="lg" />
+          </button>
+        </CModalHeader>
+        <CModalBody>
+          <CTable bordered hover responsive className="text-center mb-3">
+            <CTableHead color="secondary">
+              <CTableRow>
+                <CTableHeaderCell>Lora No</CTableHeaderCell>
+                <CTableHeaderCell>DevEUI</CTableHeaderCell>
+                <CTableHeaderCell>Current Status</CTableHeaderCell>
+                <CTableHeaderCell>Site ID</CTableHeaderCell>
+              </CTableRow>
+            </CTableHead>
+            <CTableBody>
+              {Object.values(picked).map((item) => (
+                <CTableRow key={item._id}>
+                  <CTableDataCell>{item.serial}</CTableDataCell>
+                  <CTableDataCell>{item.deveui || "—"}</CTableDataCell>
+                  <CTableDataCell>
+                    <CBadge
+                      color={
+                        item.status === "available"
+                          ? "warning"
+                          : item.status === "in-use"
+                            ? "success"
+                            : "danger"
+                      }
+                    >
+                      {item.status}
+                    </CBadge>
+                  </CTableDataCell>
+                  <CTableDataCell>{item.site_id || "—"}</CTableDataCell>
+                </CTableRow>
+              ))}
+            </CTableBody>
+          </CTable>
+          <CFormLabel>Send to site</CFormLabel>
+          <SiteSelect
+            value={dispatchSite}
+            persist={false}
+            placeholder="Select site"
+            onChange={setDispatchSite}
+          />
+        </CModalBody>
+        <CModalFooter>
+          <CButton
+            color="secondary"
+            size="sm"
+            disabled={dispatching}
+            onClick={() => setDispatchOpen(false)}
+          >
+            Cancel
+          </CButton>
+          <CButton
+            color="primary"
+            size="sm"
+            disabled={dispatching}
+            onClick={dispatchSelected}
+          >
+            {dispatching ? "Sending..." : "Dispatch"}
+          </CButton>
+        </CModalFooter>
+      </CModal>
       <CTable bordered hover responsive className="text-center table-container">
         <CTableHead color="secondary">
           <CTableRow>
+            <CTableHeaderCell style={{ width: 36 }}>
+              <input
+                type="checkbox"
+                checked={allVisiblePicked}
+                onChange={toggleVisible}
+              />
+            </CTableHeaderCell>
             <CTableHeaderCell className="sticky-column">
               Lora Sr
             </CTableHeaderCell>
@@ -639,14 +925,14 @@ const LoraConfiguration = () => {
         <CTableBody>
           {loadingloraconfig ? (
             <CTableRow>
-              <CTableDataCell colSpan="10" className="text-center fw-bold">
+              <CTableDataCell colSpan="12" className="text-center fw-bold">
                 <LoadingSpinner />
               </CTableDataCell>
             </CTableRow>
           ) : error ? (
             <CTableRow>
               <CTableDataCell
-                colSpan="10"
+                colSpan="12"
                 className="text-center text-danger fw-bold"
               >
                 {error}
@@ -654,13 +940,20 @@ const LoraConfiguration = () => {
             </CTableRow>
           ) : filteredData.length === 0 ? (
             <CTableRow>
-              <CTableDataCell colSpan="10" className="text-center text-danger">
+              <CTableDataCell colSpan="12" className="text-center text-danger">
                 No Lora Found
               </CTableDataCell>
             </CTableRow>
           ) : (
             filteredData.map((item, index) => (
-              <CTableRow key={index}>
+              <CTableRow key={item._id || index}>
+                <CTableDataCell>
+                  <input
+                    type="checkbox"
+                    checked={!!picked[item._id]}
+                    onChange={() => togglePicked(item)}
+                  />
+                </CTableDataCell>
                 <CTableDataCell className="sticky-column">
                   {item.serial}
                 </CTableDataCell>
