@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import Weather from "./weather/Weather";
 import GatewayMap from "../../components/GatewayMap";
+import BlockCleaningStatus from "../../components/BlockCleaningStatus";
 import { Link } from "react-router-dom";
 import { CButton } from "@coreui/react";
 import toast from "react-hot-toast";
@@ -450,6 +451,8 @@ export default function ClientAdminDashboard() {
     userInfo.assigned_sites[0]?.site_id || "",
   );
   const [blockWiseCleaning, setBlocks] = useState([]);
+  const [blockCleaningStatus, setBlockCleaningStatus] = useState([]);
+  const [reloadSite, setReloadSite] = useState(0);
   const [cleaning, setCleaning] = useState({
     completed: 0,
     inprogress: 0,
@@ -478,6 +481,7 @@ export default function ClientAdminDashboard() {
         setRobots(d.robots);
         setGateways(d.gateways);
         setBlocks(d.blockWiseCleaning);
+        setBlockCleaningStatus(d.blockCleaningStatus || []);
         setCleaning(d.cleaning || { completed: 0, inprogress: 0, failure: 0 });
       } catch (e) {
         dispatch({
@@ -526,7 +530,7 @@ export default function ClientAdminDashboard() {
     fetchWeather();
     fetchSiteIds();
     setMapLoaded(false);
-  }, [site_id]);
+  }, [site_id, reloadSite]);
   const [commandSend, setCommandSend] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
 
@@ -1320,6 +1324,12 @@ export default function ClientAdminDashboard() {
               />
             )}
           </section>
+
+          <BlockCleaningStatus
+            blocks={blockCleaningStatus}
+            loading={loadingSiteDetails}
+            onRefresh={() => setReloadSite((n) => n + 1)}
+          />
 
           {/* CHARTS ROW */}
           <section

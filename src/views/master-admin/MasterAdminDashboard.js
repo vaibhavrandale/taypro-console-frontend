@@ -40,6 +40,7 @@ import {
 
 import { Link } from "react-router-dom";
 import GatewayMap from "../../components/GatewayMap";
+import BlockCleaningStatus from "../../components/BlockCleaningStatus";
 import Weather from "../client-admin/weather/Weather";
 import SiteSelect from "../../components/SiteSelect";
 import toast from "react-hot-toast";
@@ -454,6 +455,8 @@ export default function MasterAdminDashboard() {
   } = state;
 
   const [blockWiseCleaning, setBlocks] = useState([]);
+  const [blockCleaningStatus, setBlockCleaningStatus] = useState([]);
+  const [reloadSite, setReloadSite] = useState(0);
   const [cleaning, setCleaning] = useState({
     completed: 0,
     inprogress: 0,
@@ -503,6 +506,7 @@ export default function MasterAdminDashboard() {
         setRobots(d.robots);
         setGateways(d.gateways);
         setBlocks(d.blockWiseCleaning);
+        setBlockCleaningStatus(d.blockCleaningStatus || []);
         setWeatherData(d.weather);
         setCleaning(d.cleaning || { completed: 0, inprogress: 0, failure: 0 });
         // console.log(d.weather)
@@ -517,7 +521,7 @@ export default function MasterAdminDashboard() {
     fetchSiteDetails();
 
     setMapLoaded(false);
-  }, [site_id]);
+  }, [site_id, reloadSite]);
 
   /* derived */
   const totalArea = blockWiseCleaning.reduce((s, b) => s + b.areaCleaned, 0);
@@ -994,6 +998,12 @@ export default function MasterAdminDashboard() {
               />
             )}
           </section>
+
+          <BlockCleaningStatus
+            blocks={blockCleaningStatus}
+            loading={loadingSiteDetails}
+            onRefresh={() => setReloadSite((n) => n + 1)}
+          />
 
           {/* CHARTS ROW */}
           <section

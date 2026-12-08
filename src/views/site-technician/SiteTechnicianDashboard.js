@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import { Link } from "react-router-dom";
 import GatewayMap from "../../components/GatewayMap";
+import BlockCleaningStatus from "../../components/BlockCleaningStatus";
 import Weather from "../client-admin/weather/Weather";
 import toast from "react-hot-toast";
 import { CButton } from "@coreui/react";
@@ -450,6 +451,7 @@ export default function SiteTechnicianDashboard() {
     userInfo.assigned_sites[0]?.site_id || "",
   );
   const [blockWiseCleaning, setBlocks] = useState([]);
+  const [blockCleaningStatus, setBlockCleaningStatus] = useState([]);
   const [cleaning, setCleaning] = useState({
     completed: 0,
     inprogress: 0,
@@ -473,6 +475,7 @@ export default function SiteTechnicianDashboard() {
       setRobots(d.robots);
       setGateways(d.gateways);
       setBlocks(d.blockWiseCleaning);
+      setBlockCleaningStatus(d.blockCleaningStatus || []);
       setCleaning(d.cleaning || { completed: 0, inprogress: 0, failure: 0 });
     } catch (e) {
       dispatch({
@@ -1095,6 +1098,12 @@ export default function SiteTechnicianDashboard() {
               />
             )}
           </section>
+
+          <BlockCleaningStatus
+            blocks={blockCleaningStatus}
+            loading={loadingSiteDetails}
+            onRefresh={fetchSiteDetails}
+          />
 
           {/* CHARTS ROW */}
           <section
