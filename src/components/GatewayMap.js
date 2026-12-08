@@ -354,8 +354,10 @@ export default function GatewayMap({
         layers.current.push(line);
         row.forEach((pt) => bounds.push(pt));
       }
+      const robotNo = robot.robot_no?.trim() || "Robot";
+      const robotNoLabel = robotNo.replace(/&/g, "&amp;").replace(/</g, "&lt;");
       [
-        [robot.location, "#e11d48", "Docking", false],
+        [robot.location, "#e11d48", robotNoLabel, false],
         [robot.center, "#e11d48", "Centre", false],
         [robot.reversing, "#2563eb", "Reverse", true],
       ].forEach(([point, color, label, star]) => {
@@ -380,7 +382,6 @@ export default function GatewayMap({
         layers.current.push(pin);
       });
 
-      const robotNo = robot.robot_no?.trim() || "Robot";
       const block = robot.block || "—";
       const lastGw = robot.last_gateway ?? null; // field absent in new API
       const matchedGw = lastGw ? gwById[lastGw] : null;

@@ -464,11 +464,17 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
                 ROW_STATIONS.map(([key, label, color, star]) => {
                   const at = finitePoint(r[key]);
                   if (!at) return null;
+                  const text =
+                    key === "location"
+                      ? String(r.robot_no || "Robot")
+                          .replace(/&/g, "&amp;")
+                          .replace(/</g, "&lt;")
+                      : label;
                   return (
                     <Marker
                       key={`${r._id}-${key}`}
                       position={at}
-                      icon={stationIcon(label, color, star)}
+                      icon={stationIcon(text, color, star)}
                       interactive={false}
                     />
                   );

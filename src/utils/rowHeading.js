@@ -19,10 +19,7 @@ export function bearingDeg(from, to) {
   return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
-/**
- * Heading of the robot image. The picture's top (front wheels) points along travel.
- * Forward faces reverse. The return path faces the dock.
- */
+/** Travel bearing along the row. Return points (31–40) face back toward the dock. */
 export function rowHeadingDeg(dock, center, reverse, trackPoint) {
   const pts = [dock, center, reverse].filter(
     (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]),
@@ -50,6 +47,14 @@ export function rowHeadingDeg(dock, center, reverse, trackPoint) {
   return returning ? heading + 180 : heading;
 }
 
+/** Outbound bearing of the current segment. The body stays on this axis, like the tracking sprite. */
+export function rowAxisDeg(dock, center, reverse, trackPoint) {
+  const p = Number(trackPoint) || 0;
+  const returning = p >= 31 && p <= 40;
+  const sample = returning ? 60 - p : trackPoint;
+  return rowHeadingDeg(dock, center, reverse, sample);
+}
+
 export function selfCheckRowHeading() {
   const dock = [18, 73];
   const reverse = [18, 73.01];
@@ -59,4 +64,6 @@ export function selfCheckRowHeading() {
   const backNorm = ((back % 360) + 360) % 360;
   if (Math.abs(backNorm - 270) > 2) throw new Error(`return ${backNorm}`);
   if (rowHeadingDeg(dock, null, null, 24) !== 0) throw new Error("no row");
+  const body = rowAxisDeg(dock, null, reverse, 35) - 90;
+  if (Math.abs(body) > 2) throw new Error(`body ${body}`);
 }
