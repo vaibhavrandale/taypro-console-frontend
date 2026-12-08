@@ -277,7 +277,9 @@ const RobotLocation = () => {
             <CTableHeaderCell>Deveui</CTableHeaderCell>
             <CTableHeaderCell>View Image</CTableHeaderCell>
             <CTableHeaderCell>Gps Location</CTableHeaderCell>
-            <CTableHeaderCell>Map Url Location</CTableHeaderCell>
+            <CTableHeaderCell>Docking</CTableHeaderCell>
+            <CTableHeaderCell>Centre</CTableHeaderCell>
+            <CTableHeaderCell>Reverse</CTableHeaderCell>
             <CTableHeaderCell>Created By</CTableHeaderCell>
             <CTableHeaderCell>Created At</CTableHeaderCell>
 
@@ -287,14 +289,14 @@ const RobotLocation = () => {
         <CTableBody>
           {fetchrobotsLoading ? (
             <CTableRow>
-              <CTableDataCell colSpan="11" className="text-center fw-bold">
+              <CTableDataCell colSpan="13" className="text-center fw-bold">
                 <LoadingSpinner />
               </CTableDataCell>
             </CTableRow>
           ) : robotsError ? (
             <CTableRow>
               <CTableDataCell
-                colSpan="11"
+                colSpan="13"
                 className="text-center text-danger fw-bold"
               >
                 {robotsError}
@@ -334,15 +336,27 @@ const RobotLocation = () => {
                     <CBadge color="secondary">Pending</CBadge>
                   )}
                 </CTableDataCell>
-                <CTableDataCell>
-                  {item.location?.map_url ? (
-                    <Link to={item.location.map_url} target="_blank">
-                      View
-                    </Link>
-                  ) : (
-                    <CBadge color="secondary">Pending</CBadge>
-                  )}
-                </CTableDataCell>
+                {["location", "center", "reversing"].map((key) => {
+                  const point = item.location?.[key];
+                  const lat = Number(point?.latitude);
+                  const lng = Number(point?.longitude);
+                  const href =
+                    point?.map_url ||
+                    (Number.isFinite(lat) && Number.isFinite(lng)
+                      ? `https://www.google.com/maps?q=${lat},${lng}`
+                      : "");
+                  return (
+                    <CTableDataCell key={key}>
+                      {href ? (
+                        <Link to={href} target="_blank">
+                          View
+                        </Link>
+                      ) : (
+                        <CBadge color="secondary">Pending</CBadge>
+                      )}
+                    </CTableDataCell>
+                  );
+                })}
                 <CTableDataCell>
                   {item.location ? (
                     item.location.last_activity?.[0].name
@@ -371,6 +385,12 @@ const RobotLocation = () => {
                   {item.location ? (
                     <>
                       <CBadge color="success">Created</CBadge>
+                      <Link
+                        className="ms-2"
+                        to={`/${adminroute}/robot-location/${item.robot.robot_no}/${item.robot.site_id}`}
+                      >
+                        <CBadge color="info">Points</CBadge>
+                      </Link>
 
                       <CButton
                         color="danger"
@@ -400,7 +420,7 @@ const RobotLocation = () => {
             ))
           ) : (
             <CTableRow>
-              <CTableDataCell colSpan="11" className="text-center">
+              <CTableDataCell colSpan="13" className="text-center">
                 No robots found.
               </CTableDataCell>
             </CTableRow>

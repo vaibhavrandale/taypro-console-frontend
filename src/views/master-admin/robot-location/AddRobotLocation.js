@@ -102,6 +102,9 @@ const AddRobotLocation = () => {
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState("");
   const [map_url, setMap_url] = useState("");
+  const [center_map_url, setCenterMapUrl] = useState("");
+  const [reversing_map_url, setReversingMapUrl] = useState("");
+  const [existingId, setExistingId] = useState("");
 
   /* Camera */
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -207,8 +210,43 @@ const AddRobotLocation = () => {
   }, [stopWatch]);
 
   useEffect(() => {
-    requestLocation();
-  }, [requestLocation]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await axios.get(`/api/v1/robot-locations/${site_id}`, {
+          headers: { Authorization: `Bearer ${authtoken}` },
+        });
+        const row = (res.data?.data || []).find(
+          (item) => item.robot?.robot_no === robot_no,
+        );
+        const loc = row?.location;
+        if (cancelled) return;
+        if (loc?._id) {
+          setExistingId(loc._id);
+          setMap_url(loc.location?.map_url || "");
+          setCenterMapUrl(loc.center?.map_url || "");
+          setReversingMapUrl(loc.reversing?.map_url || "");
+          if (
+            Number.isFinite(loc.latitude) &&
+            Number.isFinite(loc.longitude)
+          ) {
+            setCoords({ lat: loc.latitude, lng: loc.longitude });
+          }
+          if (loc.image) {
+            setUploadedImageUrl(loc.image);
+            setPhotoDataUrl(loc.image);
+          }
+          return;
+        }
+      } catch {
+        /* new location */
+      }
+      if (!cancelled) requestLocation();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [site_id, robot_no, authtoken, requestLocation]);
 
   /* ── upload to cloudinary ── */
   const uploadToCloudinary = useCallback(async (dataUrl) => {
@@ -329,27 +367,48 @@ const AddRobotLocation = () => {
   const handleSubmit = async () => {
     if (!site_id) return toast.error("Site ID missing from URL.");
     if (!robot_no) return toast.error("Robot number missing from URL.");
-    if (!coords) return toast.error("GPS location not acquired yet.");
-    if (!photoDataUrl) return toast.error("Please capture or upload an image.");
+    if (!existingId && !coords)
+      return toast.error("GPS location not acquired yet.");
+    if (!existingId && !photoDataUrl)
+      return toast.error("Please capture or upload an image.");
     if (state.uploading)
       return toast.error("Image is still uploading, please wait.");
 
     dispatch({ type: "SUBMIT_REQ" });
     try {
-      await axios.post(
-        "/api/v1/robot-locations",
-        {
-          site_id,
-          robot_no,
-          latitude: coords.lat,
-          longitude: coords.lng,
-          image: uploadedImageUrl,
-          map_url: map_url,
-        },
-        { headers: { Authorization: `Bearer ${authtoken}` } },
-      );
+      const headers = { Authorization: `Bearer ${authtoken}` };
+      if (existingId) {
+        await axios.patch(
+          `/api/v1/robot-locations/${existingId}`,
+          {
+            map_url,
+            center_map_url,
+            reversing_map_url,
+          },
+          { headers },
+        );
+      } else {
+        await axios.post(
+          "/api/v1/robot-locations",
+          {
+            site_id,
+            robot_no,
+            latitude: coords.lat,
+            longitude: coords.lng,
+            image: uploadedImageUrl,
+            map_url,
+            center_map_url,
+            reversing_map_url,
+          },
+          { headers },
+        );
+      }
       dispatch({ type: "SUBMIT_OK" });
-      toast.success("Robot location created successfully!");
+      toast.success(
+        existingId
+          ? "Robot row points updated."
+          : "Robot location created successfully!",
+      );
       navigate(-1);
     } catch (e) {
       const msg =
@@ -571,7 +630,11 @@ const AddRobotLocation = () => {
           </div>
           <div>
             <h2 style={s.heading}>Set Robot Location — {robot_no}</h2>
-            <p style={s.sub}>Capture GPS + photo · Site: {site_id}</p>
+            <p style={s.sub}>
+              {existingId
+                ? `Docking, centre, and reverse · Site: ${site_id}`
+                : `Capture GPS + photo · Site: ${site_id}`}
+            </p>
           </div>
         </div>
 
@@ -893,36 +956,45 @@ const AddRobotLocation = () => {
           </CAlert>
         )}
 
-        <input
-          type="string"
-          placeholder="Paste Map URL"
-          value={map_url}
-          onChange={(e) => setMap_url(e.target.value)}
-          style={{
-            flex: 1,
-            padding: "6px 10px",
-            borderRadius: "0.4rem",
-            background: "rgba(255,255,255,0.06)",
-            border: "1px solid rgba(255,255,255,0.15)",
-            color: "#f1f5f9",
-            width: "100%",
-            marginTop: "1rem",
-            fontSize: "0.82rem",
-          }}
-        />
+        {[
+          ["Docking map URL", map_url, setMap_url],
+          ["Centre map URL", center_map_url, setCenterMapUrl],
+          ["Reverse map URL", reversing_map_url, setReversingMapUrl],
+        ].map(([placeholder, value, setValue]) => (
+          <input
+            key={placeholder}
+            type="text"
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            style={{
+              flex: 1,
+              padding: "6px 10px",
+              borderRadius: "0.4rem",
+              background: "rgba(255,255,255,0.06)",
+              border: "1px solid rgba(255,255,255,0.15)",
+              color: "#f1f5f9",
+              width: "100%",
+              marginTop: "1rem",
+              fontSize: "0.82rem",
+            }}
+          />
+        ))}
 
         {/* Submit */}
         <button
           style={s.submitBtn(isSubmitDisabled)}
           onClick={handleSubmit}
-          disabled={isSubmitDisabled || !coords || !uploadedImageUrl}
+          disabled={
+            isSubmitDisabled || (!existingId && (!coords || !uploadedImageUrl))
+          }
         >
           {state.submitting ? (
             <CSpinner size="sm" />
           ) : state.uploading ? (
             "Waiting for upload…"
           ) : (
-            "Submit"
+            existingId ? "Update row points" : "Submit"
           )}
         </button>
 

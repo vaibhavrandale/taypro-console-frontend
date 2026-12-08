@@ -12,6 +12,7 @@ import {
   TileLayer,
   Marker,
   Popup,
+  Polyline,
   useMap,
 } from "react-leaflet";
 import L from "leaflet";
@@ -101,13 +102,51 @@ function MapReady({ onReady }) {
   return null;
 }
 
+function finitePoint(point) {
+  const lat = Number(point?.latitude);
+  const lng = Number(point?.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return [lat, lng];
+}
+
+function robotLatLng(robot) {
+  return finitePoint(robot?.current) || finitePoint(robot?.location);
+}
+
+function rowLatLngs(robot) {
+  return [robot?.location, robot?.center, robot?.reversing]
+    .map(finitePoint)
+    .filter(Boolean);
+}
+
+function stationIcon(label, color, star) {
+  const mark = star
+    ? `<div style="color:${color};font-size:16px;line-height:1;text-shadow:0 0 2px #fff,0 0 2px #fff;">★</div>`
+    : `<div style="width:12px;height:12px;background:${color};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 2px rgba(0,0,0,.45);"></div>`;
+  return L.divIcon({
+    className: "",
+    iconSize: [80, 36],
+    iconAnchor: [40, 34],
+    html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;">
+      <div style="background:rgba(255,255,255,.94);color:#111;font:600 11px/1.2 sans-serif;padding:1px 5px;border-radius:2px;margin-bottom:2px;white-space:nowrap;">${label}</div>
+      ${mark}
+    </div>`,
+  });
+}
+
+const ROW_STATIONS = [
+  ["location", "Docking", "#e11d48", false],
+  ["center", "Centre", "#e11d48", false],
+  ["reversing", "Reverse", "#2563eb", true],
+];
+
 function FlyToRobot({ robot, tick }) {
   const map = useMap();
   useEffect(() => {
     if (!tick || !robot) return;
-    const lat = Number(robot.location?.latitude);
-    const lng = Number(robot.location?.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const placed = robotLatLng(robot);
+    if (!placed) return;
+    const [lat, lng] = placed;
 
     const t = setTimeout(() => {
       map.whenReady(() => {
@@ -126,9 +165,7 @@ function FitAll({ robots, enabled }) {
   const map = useMap();
   useEffect(() => {
     if (!enabled || !robots?.length) return;
-    const pts = robots
-      .map((r) => [Number(r.location?.latitude), Number(r.location?.longitude)])
-      .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+    const pts = robots.map(robotLatLng).filter(Boolean);
     if (!pts.length) return;
     const t = setTimeout(() => {
       try {
@@ -142,9 +179,9 @@ function FitAll({ robots, enabled }) {
 }
 
 function RobotMarker({ robot, selected, onSelect, markerRefs }) {
-  const lat = Number(robot.location?.latitude);
-  const lng = Number(robot.location?.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const placed = robotLatLng(robot);
+  if (!placed) return null;
+  const [lat, lng] = placed;
 
   const isSelected = selected?._id === robot._id;
   const mapsUrl =
@@ -278,8 +315,9 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
 
   if (!visible) return null;
 
-  const selectedLat = Number(selected?.location?.latitude);
-  const selectedLng = Number(selected?.location?.longitude);
+  const selectedPlaced = robotLatLng(selected);
+  const selectedLat = selectedPlaced ? selectedPlaced[0] : NaN;
+  const selectedLng = selectedPlaced ? selectedPlaced[1] : NaN;
 
   return (
     <div
@@ -426,6 +464,30 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
               <MapReady />
               <FitAll robots={robots} enabled={!selected && flyTick === 0} />
               <FlyToRobot robot={selected} tick={flyTick} />
+              {robots.map((r) => {
+                const row = rowLatLngs(r);
+                return row.length > 1 ? (
+                  <Polyline
+                    key={`${r._id}-row`}
+                    positions={row}
+                    pathOptions={{ color: "#ffffff", weight: 2, opacity: 0.75 }}
+                  />
+                ) : null;
+              })}
+              {robots.flatMap((r) =>
+                ROW_STATIONS.map(([key, label, color, star]) => {
+                  const at = finitePoint(r[key]);
+                  if (!at) return null;
+                  return (
+                    <Marker
+                      key={`${r._id}-${key}`}
+                      position={at}
+                      icon={stationIcon(label, color, star)}
+                      interactive={false}
+                    />
+                  );
+                }),
+              )}
               {robots.map((r) => (
                 <RobotMarker
                   key={r._id}

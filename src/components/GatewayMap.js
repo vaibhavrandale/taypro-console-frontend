@@ -53,6 +53,21 @@ const CLR = {
   link: "rgba(255,255,255,0.35)",
 };
 
+const finitePoint = (point) => {
+  const lat = Number(point?.latitude);
+  const lng = Number(point?.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return [lat, lng];
+};
+
+const rowLatLngs = (robot) =>
+  [robot.location, robot.center, robot.reversing]
+    .map(finitePoint)
+    .filter(Boolean);
+
+const robotLatLng = (robot) =>
+  finitePoint(robot.current) || finitePoint(robot.location);
+
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   // ✅ Validate
   if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) {
@@ -325,11 +340,44 @@ export default function GatewayMap({
       if (!isMounted.current || !leafletMap.current) return;
       if (!robot) return;
 
-      // const lat = parseFloat(robot.latitude);
-      const lat = parseFloat(robot.location?.latitude);
-      // const lng = parseFloat(robot.longitude);
-      const lng = parseFloat(robot.location?.longitude);
-      if (isNaN(lat) || isNaN(lng)) return;
+      const placed = robotLatLng(robot);
+      if (!placed) return;
+      const [lat, lng] = placed;
+      const row = rowLatLngs(robot);
+      if (row.length > 1) {
+        const line = L.polyline(row, {
+          color: "rgba(255,255,255,0.75)",
+          weight: 2,
+          opacity: 0.9,
+        }).addTo(map);
+        layers.current.push(line);
+        row.forEach((pt) => bounds.push(pt));
+      }
+      [
+        [robot.location, "#e11d48", "Docking", false],
+        [robot.center, "#e11d48", "Centre", false],
+        [robot.reversing, "#2563eb", "Reverse", true],
+      ].forEach(([point, color, label, star]) => {
+        const at = finitePoint(point);
+        if (!at) return;
+        const mark = star
+          ? `<div style="color:${color};font-size:16px;line-height:1;text-shadow:0 0 2px #fff,0 0 2px #fff;">★</div>`
+          : `<div style="width:12px;height:12px;background:${color};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 2px rgba(0,0,0,.45);"></div>`;
+        const pin = L.marker(at, {
+          interactive: false,
+          keyboard: false,
+          icon: L.divIcon({
+            className: "",
+            iconSize: [80, 36],
+            iconAnchor: [40, 34],
+            html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;">
+              <div style="background:rgba(255,255,255,.94);color:#111;font:600 11px/1.2 sans-serif;padding:1px 5px;border-radius:2px;margin-bottom:2px;white-space:nowrap;">${label}</div>
+              ${mark}
+            </div>`,
+          }),
+        }).addTo(map);
+        layers.current.push(pin);
+      });
 
       const robotNo = robot.robot_no?.trim() || "Robot";
       const block = robot.block || "—";
@@ -384,6 +432,7 @@ export default function GatewayMap({
           <span style="color:${gwColor}">${gwName}</span><br/>
           <span style="color:#8899bb">Distance From Gateway:</span>
           <span style="color:${robotColor}">${distance} km</span><br/>
+          <span style="color:#8899bb">Track point:</span> ${robot.track_point ?? "—"}<br/>
            <span style="color:#8899bb">Open in map: </span>
            <span ><a href="https://www.google.com/maps?q=${lat},${lng}" target="blank">View</a> </span>
         </div>`,
