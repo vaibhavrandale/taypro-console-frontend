@@ -1,6 +1,9 @@
 import RobotNoLink from "../../components/RobotNoLink";
 import { robotMarkerIcon } from "../../components/robotMarkerIcon";
+import socket, { joinSiteRoom, leaveSiteRoom } from "../../components/Socket";
+import { isCleaningMove, positionOnRow } from "../../utils/rowHeading";
 import React, {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -15,6 +18,7 @@ import {
   Popup,
   Polyline,
   useMap,
+  useMapEvents,
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -68,10 +72,13 @@ const STYLES = `
   .rlm-suggest-item:hover,
   .rlm-suggest-item.active { background: rgba(56,189,248,.12); }
   .rlm-suggest-item:last-child { border-bottom: none; }
+  @keyframes robot-gear-spin-cw { to { transform: rotate(360deg); } }
+  @keyframes robot-gear-spin-ccw { to { transform: rotate(-360deg); } }
+  .taypro-robot-icon { background: transparent; border: none; }
 `;
 
-function robotIcon(robot, selected) {
-  return robotMarkerIcon(L, robot, { selected });
+function robotIcon(robot, lat, zoom) {
+  return robotMarkerIcon(L, robot, { lat, zoom });
 }
 
 function MapReady({ onReady }) {
@@ -96,7 +103,9 @@ function finitePoint(point) {
 }
 
 function robotLatLng(robot) {
-  return finitePoint(robot?.current) || finitePoint(robot?.location);
+  const dock = finitePoint(robot?.location);
+  if (!isCleaningMove(robot?.track_point)) return dock;
+  return finitePoint(robot?.current) || dock;
 }
 
 function rowLatLngs(robot) {
@@ -164,7 +173,10 @@ function FitAll({ robots, enabled }) {
   return null;
 }
 
-function RobotMarker({ robot, selected, onSelect, markerRefs }) {
+const RobotMarker = memo(function RobotMarker({ robot, selected, onSelect, markerRefs }) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
   const placed = robotLatLng(robot);
   if (!placed) return null;
   const [lat, lng] = placed;
@@ -177,7 +189,7 @@ function RobotMarker({ robot, selected, onSelect, markerRefs }) {
   return (
     <Marker
       position={[lat, lng]}
-      icon={robotIcon(robot, isSelected)}
+      icon={robotIcon(robot, lat, zoom)}
       zIndexOffset={isSelected ? 1000 : 0}
       eventHandlers={{
         click: () => onSelect(robot),
@@ -208,7 +220,13 @@ function RobotMarker({ robot, selected, onSelect, markerRefs }) {
       </Popup>
     </Marker>
   );
-}
+}, (prev, next) =>
+  prev.robot.track_point === next.robot.track_point &&
+  prev.robot.current?.latitude === next.robot.current?.latitude &&
+  prev.robot.current?.longitude === next.robot.current?.longitude &&
+  prev.robot.lora_state === next.robot.lora_state &&
+  (prev.selected?._id || null) === (next.selected?._id || null),
+);
 
 export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
   const [robots, setRobots] = useState([]);
@@ -221,6 +239,8 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const markerRefs = useRef({});
   const searchRef = useRef(null);
+  const robotsRef = useRef(robots);
+  robotsRef.current = robots;
 
   const fetchLocations = useCallback(async () => {
     if (!site_id) return;
@@ -250,6 +270,52 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
     const t = setTimeout(() => searchRef.current?.focus(), 300);
     return () => clearTimeout(t);
   }, [visible, fetchLocations]);
+
+  useEffect(() => {
+    if (!visible || !site_id) return;
+    joinSiteRoom(site_id);
+    const pending = new Map();
+    let frame = 0;
+    const onUpdate = (payload) => {
+      const tracking = payload?.tracking;
+      const robotNo = tracking?.robot_no;
+      if (!robotNo) return;
+      const details = tracking.track_details;
+      const last = details?.length ? details[details.length - 1] : null;
+      const point = Number(last?.point ?? tracking.uplink?.data);
+      if (!Number.isFinite(point)) return;
+      pending.set(robotNo, point);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        let changed = false;
+        const next = robotsRef.current.map((robot) => {
+          if (!pending.has(robot.robot_no)) return robot;
+          const track_point = pending.get(robot.robot_no);
+          if (robot.track_point === track_point) return robot;
+          changed = true;
+          return {
+            ...robot,
+            track_point,
+            current: positionOnRow(
+              robot.location,
+              robot.center,
+              robot.reversing,
+              track_point,
+            ),
+          };
+        });
+        pending.clear();
+        if (changed) setRobots(next);
+      });
+    };
+    socket.on("robotPositionUpdate", onUpdate);
+    return () => {
+      leaveSiteRoom(site_id);
+      socket.off("robotPositionUpdate", onUpdate);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [visible, site_id]);
 
   const suggestions = useMemo(() => {
     const q = query.trim().toLowerCase();
