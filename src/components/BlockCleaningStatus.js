@@ -159,14 +159,22 @@ export default function BlockCleaningStatus({ blocks = [], loading = false, onRe
   const count = blocks.length;
 
   return (
-    <section style={{ marginBottom: 13 }}>
+    <section
+      style={{
+        marginBottom: 13,
+        background: "#12182e",
+        border: `1px solid ${T.border}`,
+        borderRadius: 16,
+        padding: "14px 14px 16px",
+      }}
+    >
       <style>{`@keyframes blockRefreshSpin { to { transform: rotate(-360deg); } }`}</style>
       <div
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          marginBottom: 10,
+          marginBottom: 12,
           gap: 12,
         }}
       >
