@@ -12,6 +12,7 @@ import {
   CFormInput,
   CFormLabel,
   CFormCheck,
+  CFormSelect,
   CRow,
   CTabs,
   CTabList,
@@ -26,8 +27,66 @@ import {
   CTableDataCell,
 } from "@coreui/react";
 import LoadingSpinner from "../../components/LoadingSpinner";
+import { emptyIstParts, istParts, istToIso } from "../../utils/istClock";
 
 // Reducer
+function IstClockInput({ value, onChange }) {
+  const saved = istParts(value);
+  const [draft, setDraft] = useState(saved || emptyIstParts());
+
+  useEffect(() => {
+    setDraft(saved || emptyIstParts());
+  }, [value]);
+
+  const parts = saved || draft;
+  const edit = (next) => {
+    setDraft(next);
+    onChange(next.date ? istToIso(next) : "");
+  };
+
+  return (
+    <div className="d-flex align-items-center flex-wrap justify-content-center" style={{ gap: 6 }}>
+      <CFormInput
+        type="date"
+        value={parts.date}
+        onChange={(e) => edit({ ...parts, date: e.target.value })}
+        style={{ width: 150 }}
+        aria-label="Date IST"
+      />
+      <CFormSelect
+        value={parts.hour}
+        onChange={(e) => edit({ ...parts, hour: e.target.value })}
+        style={{ width: 72 }}
+        aria-label="Hour IST"
+      >
+        {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((hour) => (
+          <option key={hour} value={hour}>{hour}</option>
+        ))}
+      </CFormSelect>
+      <span>:</span>
+      <CFormInput
+        type="number"
+        min={0}
+        max={59}
+        value={parts.minute}
+        onChange={(e) => edit({ ...parts, minute: e.target.value })}
+        style={{ width: 72 }}
+        aria-label="Minute IST"
+      />
+      <CFormSelect
+        value={parts.ampm}
+        onChange={(e) => edit({ ...parts, ampm: e.target.value })}
+        style={{ width: 78 }}
+        aria-label="AM or PM IST"
+      >
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </CFormSelect>
+      <span className="small text-medium-emphasis">IST</span>
+    </div>
+  );
+}
+
 const reducer = (state, action) => {
   switch (action.type) {
     case "FETCH_REQUEST":
@@ -86,9 +145,11 @@ const UpdateRobotTracking = () => {
     last_activity: [],
   });
 
-  // Utility: convert datetime-local → ISO
-  const convertLocalToISO = (dateStr) =>
-    dateStr ? new Date(dateStr).toISOString() : null;
+  const asIso = (value) => {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  };
   // Describe the fields with type
   const cleaningFields = [
     { key: "start", type: "boolean" },
@@ -146,21 +207,12 @@ const UpdateRobotTracking = () => {
 
         dispatch({ type: "FETCH_SUCCESS", payload: response.data.data });
 
-        const convertToLocal = (iso) =>
-          iso ? new Date(iso).toISOString().slice(0, 16) : "";
-
         setFormData({
           ...response.data.data,
           cleaning: response.data.data.cleaning || {},
           uplink: response.data.data.uplink || {},
-          track_details: (response.data.data.track_details || []).map((t) => ({
-            ...t,
-            timestamp: convertToLocal(t.timestamp),
-          })),
-          last_activity: (response.data.data.last_activity || []).map((a) => ({
-            ...a,
-            timestamp: convertToLocal(a.timestamp),
-          })),
+          track_details: response.data.data.track_details || [],
+          last_activity: response.data.data.last_activity || [],
         });
       } catch (error) {
         dispatch({
@@ -213,18 +265,25 @@ const UpdateRobotTracking = () => {
 
     try {
       const { _id, createdAt, updatedAt, ...cleanFormData } = formData;
+      cleanFormData.cleaning = { ...formData.cleaning };
+      cleaningFields.forEach(({ key, type }) => {
+        if (type === "date") cleanFormData.cleaning[key] = asIso(cleanFormData.cleaning[key]);
+      });
+      if (cleanFormData.uplink) {
+        cleanFormData.uplink = {
+          ...formData.uplink,
+          timestamp: asIso(formData.uplink.timestamp),
+        };
+      }
 
-      // Track details: convert datetime-local to ISO
       cleanFormData.track_details = cleanFormData.track_details.map((t) => ({
         ...t,
-        timestamp: t.timestamp ? convertLocalToISO(t.timestamp) : t.timestamp,
+        timestamp: asIso(t.timestamp),
       }));
 
-      // Last activity: convert datetime-local to ISO if user edited
-      // Last activity: keep user edits exactly
       cleanFormData.last_activity = cleanFormData.last_activity.map((a) => ({
         ...a,
-        timestamp: a.timestamp ? convertLocalToISO(a.timestamp) : a.timestamp,
+        timestamp: asIso(a.timestamp),
         data: a.data, // keep user-edited data
         topic: a.topic, // keep user-edited topic
         details: a.details, // keep user-edited details
@@ -250,23 +309,6 @@ const UpdateRobotTracking = () => {
   // Loading / Error UI
   if (fetchloading) return <LoadingSpinner />;
   if (error) return <p className="error">{error}</p>;
-  const convertISOtoLocalInput = (isoString) => {
-    if (!isoString) return "";
-
-    const date = new Date(isoString);
-
-    // Convert to IST manually
-    const istDate = new Date(date.getTime() + 5.5 * 60 * 60 * 1000);
-
-    const year = istDate.getFullYear();
-    const month = String(istDate.getMonth() + 1).padStart(2, "0");
-    const day = String(istDate.getDate()).padStart(2, "0");
-    const hours = String(istDate.getHours()).padStart(2, "0");
-    const minutes = String(istDate.getMinutes()).padStart(2, "0");
-
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  };
-
   return (
     <div className="px-3">
       <CCard className="shadow-sm">
@@ -364,14 +406,9 @@ const UpdateRobotTracking = () => {
                                 }
                               />
                             ) : type === "date" ? (
-                              <CFormInput
-                                type="datetime-local"
-                                value={convertISOtoLocalInput(
-                                  formData.cleaning[key],
-                                )}
-                                onChange={(e) =>
-                                  handleCleaningChange(key, e.target.value)
-                                }
+                              <IstClockInput
+                                value={formData.cleaning[key]}
+                                onChange={(next) => handleCleaningChange(key, next)}
                               />
                             ) : (
                               <CFormInput
@@ -419,21 +456,9 @@ const UpdateRobotTracking = () => {
                     {/* Timestamp */}
                     <CCol md={4} className="mb-3">
                       <CFormLabel>Timestamp</CFormLabel>
-                      <CFormInput
-                        type="datetime-local"
-                        value={
-                          formData.uplink?.timestamp
-                            ? new Date(formData.uplink.timestamp)
-                                .toISOString()
-                                .slice(0, 16)
-                            : ""
-                        }
-                        onChange={(e) =>
-                          handleUplinkChange(
-                            "timestamp",
-                            new Date(e.target.value),
-                          )
-                        }
+                      <IstClockInput
+                        value={formData.uplink?.timestamp}
+                        onChange={(next) => handleUplinkChange("timestamp", next)}
                       />
                     </CCol>
                   </CRow>
@@ -472,16 +497,9 @@ const UpdateRobotTracking = () => {
                               </CTableDataCell>
 
                               <CTableDataCell>
-                                <CFormInput
-                                  type="datetime-local"
-                                  value={t.timestamp || ""}
-                                  onChange={(e) =>
-                                    handleTrackChange(
-                                      i,
-                                      "timestamp",
-                                      e.target.value,
-                                    )
-                                  }
+                                <IstClockInput
+                                  value={t.timestamp}
+                                  onChange={(next) => handleTrackChange(i, "timestamp", next)}
                                 />
                               </CTableDataCell>
 
@@ -576,16 +594,9 @@ const UpdateRobotTracking = () => {
                               </CTableDataCell>
 
                               <CTableDataCell>
-                                <CFormInput
-                                  type="datetime-local"
-                                  value={convertISOtoLocalInput(a.timestamp)}
-                                  onChange={(e) =>
-                                    handleActivityChange(
-                                      i,
-                                      "timestamp",
-                                      e.target.value,
-                                    )
-                                  }
+                                <IstClockInput
+                                  value={a.timestamp}
+                                  onChange={(next) => handleActivityChange(i, "timestamp", next)}
                                 />
                               </CTableDataCell>
                             </CTableRow>
