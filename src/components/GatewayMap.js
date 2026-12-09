@@ -70,7 +70,7 @@ const rowLatLngs = (robot) =>
 
 const robotLatLng = (robot) => {
   const dock = finitePoint(robot.location);
-  if (!isCleaningMove(robot.track_point)) return dock;
+  if (!isCleaningMove(robot.track_point, robot)) return dock;
   return finitePoint(robot.current) || dock;
 };
 
@@ -195,18 +195,28 @@ export default function GatewayMap({
       const L = window.L;
       if (!map || !L || !robotMarks.current.size) return;
       const zoom = map.getZoom();
-      pendingPoints.current.forEach((trackPoint, robotNo) => {
+      pendingPoints.current.forEach(({ trackPoint, finished }, robotNo) => {
         const entry = robotMarks.current.get(robotNo);
-        if (!entry?.marker || entry.robot.track_point === trackPoint) return;
+        const point = trackPoint ?? entry?.robot.track_point;
+        if (
+          !entry?.marker ||
+          (entry.robot.track_point === point &&
+            entry.robot.cleaning_finished === finished)
+        ) {
+          return;
+        }
         const robot = {
           ...entry.robot,
-          track_point: trackPoint,
-          current: positionOnRow(
-            entry.robot.location,
-            entry.robot.center,
-            entry.robot.reversing,
-            trackPoint,
-          ),
+          track_point: point,
+          cleaning_finished: finished,
+          current: finished
+            ? null
+            : positionOnRow(
+                entry.robot.location,
+                entry.robot.center,
+                entry.robot.reversing,
+                point,
+              ),
         };
         entry.robot = robot;
         const at = robotLatLng(robot);
@@ -224,8 +234,11 @@ export default function GatewayMap({
       const details = tracking.track_details;
       const last = details?.length ? details[details.length - 1] : null;
       const point = Number(last?.point ?? tracking.uplink?.data);
-      if (!Number.isFinite(point)) return;
-      pendingPoints.current.set(robotNo, point);
+      if (!Number.isFinite(point) && tracking?.cleaning?.finish !== true) return;
+      pendingPoints.current.set(robotNo, {
+        trackPoint: Number.isFinite(point) ? point : null,
+        finished: tracking?.cleaning?.finish === true,
+      });
       if (moveFrame.current) return;
       moveFrame.current = requestAnimationFrame(apply);
     };
