@@ -1,29 +1,39 @@
 import robotImg from "../assets/images/robot.png";
-import { rowAxisDeg } from "../utils/rowHeading";
+import { bearingDeg, isCleaningMove, rowHeightPx } from "../utils/rowHeading";
 
-/** Same upright robot as the tracking row, with an arrow on the side it is cleaning toward. */
-export function robotMarkerIcon(L, robot, { selected = false } = {}) {
-  const dock = pair(robot.location);
-  const center = pair(robot.center);
-  const reverse = pair(robot.reversing);
-  const body = rowAxisDeg(dock, center, reverse, robot.track_point) - 90;
+/**
+ * Upright tracking robot. The image is never rotated, so it stays vertical
+ * from dock to reverse. While cleaning, a yellow wheel sits on the leading
+ * side and spins with the direction of travel.
+ */
+export function robotMarkerIcon(L, robot, { lat, zoom } = {}) {
+  const cleaning = isCleaningMove(robot.track_point);
   const returning = isReturning(robot.track_point);
-  const width = selected ? 132 : 112;
-  const height = selected ? 168 : 148;
-  const imgW = selected ? 96 : 84;
-  const imgH = selected ? 148 : 132;
-  const imgLeft = (width - imgW) / 2;
-  const imgTop = (height - imgH) / 2;
-  const arrow = returning
-    ? `left:0;border-top:12px solid transparent;border-bottom:12px solid transparent;border-right:16px solid #22c55e;`
-    : `right:0;border-top:12px solid transparent;border-bottom:12px solid transparent;border-left:16px solid #22c55e;`;
-  const html = `<div style="width:${width}px;height:${height}px;transform:rotate(${body}deg);transform-origin:50% 50%;position:relative;">
+  const imgH = Math.max(1, rowHeightPx(lat, zoom));
+  const imgW = imgH * 0.8;
+  const width = imgW;
+  const height = imgH;
+  const gearSize = Math.max(1, imgH * 0.42);
+  const spin = returning ? "robot-gear-spin-ccw" : "robot-gear-spin-cw";
+  const [gx, gy] = gearOffset(robot, returning, width, height, imgW, imgH, gearSize);
+  const gearDraw = Math.max(1, gearSize * 0.72);
+  const gear = cleaning
+    ? `<div style="position:absolute;left:${gx}px;top:${gy}px;width:${gearSize}px;height:${gearSize}px;border-radius:50%;border:${Math.max(1, gearSize * 0.08)}px solid #ffbb3d;background:#0b1220;display:grid;place-items:center;box-sizing:border-box;">
+        <div style="animation:${spin} 1.1s linear infinite;display:grid;place-items:center;">
+          <svg width="${gearDraw}" height="${gearDraw}" viewBox="0 0 24 24" fill="none" stroke="#ffbb3d" stroke-width="2.2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.1 5.1l2.3 2.3M16.6 16.6l2.3 2.3M18.9 5.1l-2.3 2.3M7.4 16.6l-2.3 2.3"></path>
+          </svg>
+        </div>
+      </div>`
+    : "";
+  const html = `<div style="width:${width}px;height:${height}px;position:relative;">
     <img src="${robotImg}" alt="" width="${imgW}" height="${imgH}" draggable="false"
-      style="position:absolute;left:${imgLeft}px;top:${imgTop}px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.8));pointer-events:none;" />
-    <div style="position:absolute;top:50%;transform:translateY(-50%);width:0;height:0;${arrow}filter:drop-shadow(0 0 1px #052e16);"></div>
+      style="position:absolute;left:50%;top:50%;width:${imgW}px;height:${imgH}px;transform:translate(-50%,-50%);object-fit:contain;pointer-events:none;" />
+    ${gear}
   </div>`;
   return L.divIcon({
-    className: "",
+    className: "taypro-robot-icon",
     html,
     iconSize: [width, height],
     iconAnchor: [width / 2, height / 2],
@@ -31,9 +41,27 @@ export function robotMarkerIcon(L, robot, { selected = false } = {}) {
   });
 }
 
+function gearOffset(robot, returning, width, height, imgW, imgH, gearSize) {
+  const dock = pair(robot.location);
+  const reverse = pair(robot.reversing);
+  let bearing = dock && reverse ? bearingDeg(dock, reverse) : 90;
+  if (returning) bearing += 180;
+  const rad = (bearing * Math.PI) / 180;
+  const ox = Math.sin(rad);
+  const oy = -Math.cos(rad);
+  const reach = ((Math.abs(ox) * imgW + Math.abs(oy) * imgH) / 2) * 0.45;
+  const left = clamp(width / 2 + ox * reach - gearSize / 2, 0, width - gearSize);
+  const top = clamp(height / 2 + oy * reach - gearSize / 2, 0, height - gearSize);
+  return [left, top];
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
 function isReturning(trackPoint) {
   const p = Number(trackPoint) || 0;
-  return p >= 31 && p <= 40;
+  return p >= 31 && p <= 39;
 }
 
 function pair(point) {

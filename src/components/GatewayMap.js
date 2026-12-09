@@ -1,6 +1,8 @@
 import axios from "axios";
 import { useEffect, useRef, useState, useCallback, useReducer } from "react";
 import { robotMarkerIcon } from "./robotMarkerIcon";
+import socket, { joinSiteRoom, leaveSiteRoom } from "./Socket";
+import { isCleaningMove, positionOnRow } from "../utils/rowHeading";
 
 /* ─── Leaflet lazy-loader (singleton) ──────────────────────── */
 const loadLeaflet = (() => {
@@ -66,8 +68,11 @@ const rowLatLngs = (robot) =>
     .map(finitePoint)
     .filter(Boolean);
 
-const robotLatLng = (robot) =>
-  finitePoint(robot.current) || finitePoint(robot.location);
+const robotLatLng = (robot) => {
+  const dock = finitePoint(robot.location);
+  if (!isCleaningMove(robot.track_point)) return dock;
+  return finitePoint(robot.current) || dock;
+};
 
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   // ✅ Validate
@@ -137,6 +142,10 @@ export default function GatewayMap({
   const mapRef = useRef(null);
   const leafletMap = useRef(null);
   const layers = useRef([]);
+  const robotMarks = useRef(new Map());
+  const pendingPoints = useRef(new Map());
+  const moveFrame = useRef(0);
+  const applyMoves = useRef(() => {});
   const isMounted = useRef(true);
 
   const [mapLoaded, setMapLoaded] = useState(false);
@@ -174,6 +183,62 @@ export default function GatewayMap({
   useEffect(() => {
     fetchRobots();
   }, [fetchRobots]);
+
+  /* Move one marker per robot. A frame of points is applied together. */
+  useEffect(() => {
+    if (!site_id || !mapLoaded) return;
+    joinSiteRoom(site_id);
+
+    const apply = () => {
+      moveFrame.current = 0;
+      const map = leafletMap.current;
+      const L = window.L;
+      if (!map || !L || !robotMarks.current.size) return;
+      const zoom = map.getZoom();
+      pendingPoints.current.forEach((trackPoint, robotNo) => {
+        const entry = robotMarks.current.get(robotNo);
+        if (!entry?.marker || entry.robot.track_point === trackPoint) return;
+        const robot = {
+          ...entry.robot,
+          track_point: trackPoint,
+          current: positionOnRow(
+            entry.robot.location,
+            entry.robot.center,
+            entry.robot.reversing,
+            trackPoint,
+          ),
+        };
+        entry.robot = robot;
+        const at = robotLatLng(robot);
+        if (!at) return;
+        entry.marker.setLatLng(at);
+        entry.marker.setIcon(robotMarkerIcon(L, robot, { lat: at[0], zoom }));
+      });
+      pendingPoints.current.clear();
+    };
+
+    const onUpdate = (payload) => {
+      const tracking = payload?.tracking;
+      const robotNo = tracking?.robot_no;
+      if (!robotNo) return;
+      const details = tracking.track_details;
+      const last = details?.length ? details[details.length - 1] : null;
+      const point = Number(last?.point ?? tracking.uplink?.data);
+      if (!Number.isFinite(point)) return;
+      pendingPoints.current.set(robotNo, point);
+      if (moveFrame.current) return;
+      moveFrame.current = requestAnimationFrame(apply);
+    };
+
+    applyMoves.current = apply;
+    socket.on("robotPositionUpdate", onUpdate);
+    return () => {
+      leaveSiteRoom(site_id);
+      socket.off("robotPositionUpdate", onUpdate);
+      if (moveFrame.current) cancelAnimationFrame(moveFrame.current);
+      moveFrame.current = 0;
+    };
+  }, [site_id, mapLoaded]);
 
   /* ── init Leaflet map ───────────────────────────────────── */
   useEffect(() => {
@@ -336,6 +401,7 @@ export default function GatewayMap({
 
     /* ═══ ROBOTS ════════════════════════════════════════════ */
     // ✅ NEW — flat object shape from updated API
+    robotMarks.current = new Map();
     data.forEach((robot) => {
       // ← no destructuring
       if (!isMounted.current || !leafletMap.current) return;
@@ -393,9 +459,10 @@ export default function GatewayMap({
         : "#888";
       const isRobotOnline = Number(robot.lora_state) === 1;
       const robotColor = isRobotOnline ? CLR.robotOnline : CLR.robotOffline;
-      const robotIcon = robotMarkerIcon(L, robot);
+      const robotIcon = robotMarkerIcon(L, robot, { lat, zoom: map.getZoom() });
 
       const robotMarker = L.marker([lat, lng], { icon: robotIcon }).addTo(map);
+      robotMarks.current.set(robot.robot_no, { marker: robotMarker, robot, lat });
       const distance = calculateDistance(
         lat,
         lng,
@@ -467,10 +534,20 @@ export default function GatewayMap({
       }
     });
 
-    if (!isMounted.current) return;
+    const fitRobotSize = () => {
+      const zoom = map.getZoom();
+      robotMarks.current.forEach(({ marker, robot, lat }) => {
+        marker.setIcon(robotMarkerIcon(L, robot, { lat, zoom }));
+      });
+    };
+    map.on("zoomend", fitRobotSize);
+    if (pendingPoints.current.size) applyMoves.current();
+
+    if (!isMounted.current) return () => map.off("zoomend", fitRobotSize);
 
     if (bounds.length > 1) map.fitBounds(bounds, { padding: [52, 52] });
     else if (bounds.length === 1) map.setView(bounds[0], 14);
+    return () => map.off("zoomend", fitRobotSize);
   }, [gateways, data, mapLoaded, radiusKm]);
 
   /* ── teardown ───────────────────────────────────────────── */
@@ -497,6 +574,9 @@ export default function GatewayMap({
           70%  { transform:scale(2.6); opacity:0;  }
           100% { transform:scale(1);   opacity:0;  }
         }
+        @keyframes robot-gear-spin-cw { to { transform: rotate(360deg); } }
+        @keyframes robot-gear-spin-ccw { to { transform: rotate(-360deg); } }
+        .taypro-robot-icon { background: transparent; border: none; }
         @keyframes spin { to { transform:rotate(360deg); } }
 
         .gw-label {

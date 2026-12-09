@@ -55,6 +55,61 @@ export function rowAxisDeg(dock, center, reverse, trackPoint) {
   return rowHeadingDeg(dock, center, reverse, sample);
 }
 
+/** One angle for the whole row: the robot stands across the panels from dock to reverse. */
+export function rowBodyDeg(dock, reverse) {
+  if (!dock || !reverse) return 0;
+  return bearingDeg(dock, reverse) - 90;
+}
+
+function pairObj(point) {
+  const latitude = Number(point?.latitude);
+  const longitude = Number(point?.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return { latitude, longitude };
+}
+
+function lerpPoint(a, b, t) {
+  return {
+    latitude: a.latitude + (b.latitude - a.latitude) * t,
+    longitude: a.longitude + (b.longitude - a.longitude) * t,
+  };
+}
+
+/** Same placement as the API: dock is 0, centre is halfway, reverse is 1. */
+export function positionOnRow(dock, center, reversing, point) {
+  const start = pairObj(dock);
+  if (!start) return null;
+  const end = pairObj(reversing);
+  if (!end) return start;
+  const pct = Math.min(1, Math.max(0, pointToSegmentPct(point)));
+  const mid = pairObj(center);
+  if (!mid) return lerpPoint(start, end, pct);
+  if (pct <= 0.5) return lerpPoint(start, mid, pct / 0.5);
+  return lerpPoint(mid, end, (pct - 0.5) / 0.5);
+}
+
+export function isCleaningMove(trackPoint) {
+  const p = Number(trackPoint) || 0;
+  return p >= 20 && p <= 39;
+}
+
+/** One panel table. The robot's long side stays this tall at every zoom. */
+export const ROW_HEIGHT_M = 2.4;
+const EARTH_MPP_Z0 = 156543.03392;
+
+export function metersPerPixel(lat, zoom) {
+  const z = Number(zoom);
+  const latRad = (Number(lat) * Math.PI) / 180;
+  if (!Number.isFinite(z) || !Number.isFinite(latRad)) return EARTH_MPP_Z0;
+  return (EARTH_MPP_Z0 * Math.cos(latRad)) / 2 ** z;
+}
+
+export function rowHeightPx(lat, zoom) {
+  const mpp = metersPerPixel(lat, zoom);
+  if (!(mpp > 0)) return 1;
+  return ROW_HEIGHT_M / mpp;
+}
+
 export function selfCheckRowHeading() {
   const dock = [18, 73];
   const reverse = [18, 73.01];
@@ -64,6 +119,25 @@ export function selfCheckRowHeading() {
   const backNorm = ((back % 360) + 360) % 360;
   if (Math.abs(backNorm - 270) > 2) throw new Error(`return ${backNorm}`);
   if (rowHeadingDeg(dock, null, null, 24) !== 0) throw new Error("no row");
-  const body = rowAxisDeg(dock, null, reverse, 35) - 90;
+  const body = rowBodyDeg(dock, reverse);
   if (Math.abs(body) > 2) throw new Error(`body ${body}`);
+  const northBody = ((rowBodyDeg(dock, [18.01, 73]) % 360) + 360) % 360;
+  if (Math.abs(northBody - 270) > 2) throw new Error(`north body ${northBody}`);
+  const kinked = rowAxisDeg(dock, [18.01, 73.01], reverse, 21);
+  if (Math.abs(kinked - 45) > 8) throw new Error(`centre kink ${kinked}`);
+  if (Math.abs(body - kinked) < 20) throw new Error("row body followed the centre kink");
+  if (!isCleaningMove(24) || !isCleaningMove(30) || isCleaningMove(11) || isCleaningMove(40)) {
+    throw new Error("cleaning move");
+  }
+  const px18 = rowHeightPx(0, 18);
+  const px19 = rowHeightPx(0, 19);
+  if (Math.abs(px19 / px18 - 2) > 0.02) throw new Error(`zoom scale ${px18} ${px19}`);
+  if (px18 > 6) throw new Error(`row taller than one table at z18: ${px18}`);
+  const placed = positionOnRow(
+    { latitude: 18, longitude: 73 },
+    { latitude: 18, longitude: 73.005 },
+    { latitude: 18, longitude: 73.01 },
+    24,
+  );
+  if (Math.abs(placed.longitude - 73.005) > 1e-6) throw new Error("place");
 }
