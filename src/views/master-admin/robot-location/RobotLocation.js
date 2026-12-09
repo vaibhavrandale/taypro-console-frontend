@@ -1,11 +1,9 @@
 import RobotNoLink from "../../../components/RobotNoLink";
 import {
-  CAlert,
   CBadge,
   CButton,
   CCol,
   CFormInput,
-  CFormSelect,
   CRow,
   CTable,
   CTableBody,
@@ -19,6 +17,7 @@ import React, { useEffect, useReducer, useState } from "react";
 import toast from "react-hot-toast";
 import { useSelector } from "react-redux";
 import LoadingSpinner from "../../../components/LoadingSpinner";
+import SiteSelect, { getSavedSiteId } from "../../../components/SiteSelect";
 import { Link } from "react-router-dom";
 
 const reducer = (state, action) => {
@@ -37,17 +36,6 @@ const reducer = (state, action) => {
         fetchrobotsLoading: false,
         robotsError: action.payload,
       };
-
-    case "FETCH_SITES_REQUEST":
-      return { ...state, loadingSites: true, sitesError: "" };
-    case "FETCH_SITES_SUCCESS":
-      return {
-        ...state,
-        loadingSites: false,
-        sites: action.payload,
-      };
-    case "FETCH_SITES_FAIL":
-      return { ...state, loadingSites: false, sitesError: action.payload };
 
     case "UPDATE_REQUEST":
       return { ...state, updateRobotLoding: true, updateRobotError: "" };
@@ -84,9 +72,6 @@ const RobotLocation = () => {
       data,
       fetchrobotsLoading,
       robotsError,
-      sites,
-      loadingSites,
-      sitesError,
       // loadingDelete,
       // successDelete,
     },
@@ -95,40 +80,13 @@ const RobotLocation = () => {
     data: [],
     fetchrobotsLoading: false,
     robotsError: "",
-    loadingSites: false,
-    sites: [],
-    sitesError: "",
     // loadingDelete: false,
     // successDelete: false,
   });
-  const [site_id, setSiteId] = useState("");
+  const [site_id, setSiteId] = useState(getSavedSiteId);
   // const authtoken = useSelector((state) => state.authtoken);
   const [searchTerm, setSearchTerm] = useState("");
   const [deletingId, setDeletingId] = useState(null);
-
-  useEffect(() => {
-    const fetchSites = async () => {
-      dispatch({ type: "FETCH_SITES_REQUEST" });
-      try {
-        const result = await axios.get(`/api/v1/sites`, {
-          // headers: { Authorization: `Bearer ${authtoken}` },
-          withCredentials: true,
-        });
-        const siteData = result.data.data || [];
-        dispatch({ type: "FETCH_SITES_SUCCESS", payload: siteData });
-        if (siteData.length > 0) {
-          setSiteId(siteData[0].site_id);
-        }
-      } catch (error) {
-        dispatch({
-          type: "FETCH_SITES_FAIL",
-          payload: error.response.data.error,
-        });
-        toast.error("Failed to fetch sites");
-      }
-    };
-    fetchSites();
-  }, []);
 
   useEffect(() => {
     if (!site_id) return;
@@ -235,27 +193,7 @@ const RobotLocation = () => {
       {" "}
       <CRow className="mb-3 align-items-end">
         <CCol md={4}>
-          {loadingSites ? (
-            <LoadingSpinner />
-          ) : sitesError ? (
-            <CAlert color="danger">{sitesError}</CAlert>
-          ) : (
-            <CFormSelect
-              id="siteSelect"
-              label="Select Site"
-              value={site_id}
-              onChange={(e) => {
-                setSiteId(e.target.value);
-              }}
-            >
-              <option value="">Select a site</option>
-              {sites?.map((site, index) => (
-                <option key={index} value={site.site_id}>
-                  {site.site_id}
-                </option>
-              ))}
-            </CFormSelect>
-          )}
+          <SiteSelect value={site_id} onChange={setSiteId} />
         </CCol>
 
         <CCol md={4} className="ms-auto">
@@ -383,10 +321,12 @@ const RobotLocation = () => {
                 </CTableDataCell>
                 <CTableDataCell>
                   {item.location ? (
-                    <>
+                    <div
+                      className="d-flex justify-content-center align-items-center flex-wrap"
+                      style={{ gap: 12 }}
+                    >
                       <CBadge color="success">Created</CBadge>
                       <Link
-                        className="ms-2"
                         to={`/${adminroute}/robot-location/${item.robot.robot_no}/${item.robot.site_id}`}
                       >
                         <CBadge color="info">Points</CBadge>
@@ -395,7 +335,6 @@ const RobotLocation = () => {
                       <CButton
                         color="danger"
                         size="sm"
-                        className="ms-2"
                         onClick={() => handleDelete(item.location)}
                       >
                         {deletingId === item.location._id ? (
@@ -407,7 +346,7 @@ const RobotLocation = () => {
                           "Delete"
                         )}
                       </CButton>
-                    </>
+                    </div>
                   ) : (
                     <Link
                       to={`/${adminroute}/robot-location/${item.robot.robot_no}/${item.robot.site_id}`}
