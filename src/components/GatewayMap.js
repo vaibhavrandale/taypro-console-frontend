@@ -2,7 +2,15 @@ import axios from "axios";
 import { useEffect, useRef, useState, useCallback, useReducer } from "react";
 import { robotMarkerIcon } from "./robotMarkerIcon";
 import socket, { joinSiteRoom, leaveSiteRoom } from "./Socket";
-import { CLEANING_COLOR, centerOnRow, cleaningTone, isCleaningMove, positionOnRow } from "../utils/rowHeading";
+import {
+  CLEANING_COLOR,
+  centerOnRow,
+  cleaningPhaseLabel,
+  cleaningProgress,
+  cleaningTone,
+  isCleaningMove,
+  positionOnRow,
+} from "../utils/rowHeading";
 
 /* ─── Leaflet lazy-loader (singleton) ──────────────────────── */
 const loadLeaflet = (() => {
@@ -74,7 +82,7 @@ const robotLatLng = (robot) => {
   return finitePoint(robot.current) || dock;
 };
 
-function stationPinIcon(L, label, pinColor, star, bg) {
+function stationPinIcon(L, label, pinColor, star, bg, clickable) {
   const mark = star
     ? `<div style="color:${pinColor};font-size:16px;line-height:1;text-shadow:0 0 2px #fff,0 0 2px #fff;">★</div>`
     : `<div style="width:12px;height:12px;background:${pinColor};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 2px rgba(0,0,0,.45);"></div>`;
@@ -82,24 +90,90 @@ function stationPinIcon(L, label, pinColor, star, bg) {
     className: "",
     iconSize: [80, 36],
     iconAnchor: [40, 34],
-    html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;">
+    html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:${clickable ? "auto" : "none"};cursor:${clickable ? "pointer" : "default"};">
       <div style="background:${bg};color:#111;font:600 11px/1.2 sans-serif;padding:1px 5px;border-radius:2px;margin-bottom:2px;white-space:nowrap;">${label}</div>
       ${mark}
     </div>`,
   });
 }
 
+function formatWhen(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function esc(value) {
+  return String(value ?? "—")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function phaseColor(phase) {
+  if (phase === "Stuck") return CLEANING_COLOR.failed;
+  if (phase === "Finished") return CLEANING_COLOR.done;
+  if (phase === "At Dock") return CLEANING_COLOR.idle;
+  return CLEANING_COLOR.progress;
+}
+
+function robotPopupHtml(robot, info) {
+  const phase = cleaningPhaseLabel(robot);
+  const finish = robot.cleaning_finished_at
+    ? formatWhen(robot.cleaning_finished_at)
+    : "Not finished";
+  return `<div style="font-family:monospace;font-size:12px;background:#0f172a;
+          color:#e2e8f0;border:1px solid ${info.robotColor};border-radius:6px;
+          padding:8px 10px;min-width:220px;line-height:1.7;">
+          <strong style="color:${info.robotColor}">🤖 ${esc(info.robotNo)}</strong><br/>
+          <span style="color:#8899bb">Status:</span>
+          <span style="color:${info.robotColor}">${info.online ? "Online" : "Offline"}</span><br/>
+          <span style="color:#8899bb">Cleaning:</span>
+          <span style="color:${phaseColor(phase)}">${esc(phase)}</span><br/>
+          <span style="color:#8899bb">Start:</span> ${esc(formatWhen(robot.cleaning_started_at))}<br/>
+          <span style="color:#8899bb">Finish:</span> ${esc(finish)}<br/>
+          <span style="color:#8899bb">Progress:</span> ${cleaningProgress(robot)}%<br/>
+          <span style="color:#8899bb">Block:</span> ${esc(info.block)}<br/>
+          <span style="color:#8899bb">DevEUI:</span> ${esc(robot.deveui)}<br/>
+          <span style="color:#8899bb">LoRa No:</span> ${esc(robot.lora_no)}<br/>
+          <span style="color:#8899bb">Last Gateway:</span>
+          <span style="color:${info.gwColor}">${esc(info.gwName)}</span><br/>
+          <span style="color:#8899bb">Distance From Gateway:</span>
+          <span style="color:${info.robotColor}">${esc(info.distance)} km</span><br/>
+          <span style="color:#8899bb">Track point:</span> ${esc(robot.track_point)}<br/>
+          <span style="color:#8899bb">Open in map: </span>
+          <a href="https://www.google.com/maps?q=${info.lat},${info.lng}" target="blank">View</a>
+        </div>`;
+}
+
+/** One short dash. The keyframe offset is this period, so the light crawls instead of racing. */
+const LINK_DASH = "8 64";
+
 function paintLink(link, robot) {
   if (!link) return;
   const moving = cleaningTone(robot) === "progress";
   link.setStyle({
     color: CLEANING_COLOR[cleaningTone(robot)],
-    weight: moving ? 2.5 : 1.5,
-    opacity: 1,
-    dashArray: moving ? "10 18" : "4 8",
+    weight: moving ? 2 : 1.5,
+    opacity: 0.9,
+    dashArray: moving ? LINK_DASH : "4 8",
   });
   const el = link.getElement?.();
   if (el) el.classList.toggle("robot-link-signal", moving);
+}
+
+function markerPhase(robot) {
+  if (!isCleaningMove(robot.track_point, robot)) return "idle";
+  const p = Number(robot.track_point) || 0;
+  return p >= 31 && p <= 39 ? "back" : "out";
 }
 
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
@@ -223,7 +297,7 @@ export default function GatewayMap({
       const L = window.L;
       if (!map || !L || !robotMarks.current.size) return;
       const zoom = map.getZoom();
-      pendingPoints.current.forEach(({ trackPoint, finished, failed }, robotNo) => {
+      pendingPoints.current.forEach(({ trackPoint, finished, failed, startedAt, finishedAt }, robotNo) => {
         const entry = robotMarks.current.get(robotNo);
         const point = trackPoint ?? entry?.robot.track_point;
         if (
@@ -239,6 +313,8 @@ export default function GatewayMap({
           track_point: point,
           cleaning_finished: finished,
           cleaning_failed: failed,
+          cleaning_started_at: startedAt || entry.robot.cleaning_started_at,
+          cleaning_finished_at: finishedAt || entry.robot.cleaning_finished_at,
           current: finished
             ? null
             : positionOnRow(
@@ -252,16 +328,39 @@ export default function GatewayMap({
         const at = robotLatLng(robot);
         if (!at) return;
         entry.marker.setLatLng(at);
-        entry.marker.setIcon(robotMarkerIcon(L, robot, { lat: at[0], zoom }));
+        const phase = markerPhase(robot);
+        if (entry.phase !== phase) {
+          entry.marker.setIcon(robotMarkerIcon(L, robot, { lat: at[0], zoom }));
+          entry.phase = phase;
+        }
+        const tone = cleaningTone(robot);
         if (entry.link && entry.gatewayAt) {
           entry.link.setLatLngs([at, entry.gatewayAt]);
-          paintLink(entry.link, robot);
+          if (entry.tone !== tone) paintLink(entry.link, robot);
         }
-        const toneColor = CLEANING_COLOR[cleaningTone(robot)];
-        if (entry.rowLine) entry.rowLine.setStyle({ color: toneColor });
-        entry.pins?.forEach((pin) => {
-          pin.marker.setIcon(stationPinIcon(L, pin.label, pin.pinColor, pin.star, toneColor));
-        });
+        if (entry.tone !== tone) {
+          const toneColor = CLEANING_COLOR[tone];
+          if (entry.rowLine) entry.rowLine.setStyle({ color: toneColor });
+          entry.pins?.forEach((pin) => {
+            pin.marker.setIcon(
+              stationPinIcon(
+                L,
+                pin.label,
+                pin.pinColor,
+                pin.star,
+                toneColor,
+                pin.marker === entry.numberPin,
+              ),
+            );
+          });
+          entry.tone = tone;
+        }
+        if (entry.popup) {
+          entry.popup = { ...entry.popup, lat: at[0], lng: at[1] };
+          const html = robotPopupHtml(robot, entry.popup);
+          entry.marker.setPopupContent(html);
+          entry.numberPin?.setPopupContent(html);
+        }
       });
       pendingPoints.current.clear();
     };
@@ -282,6 +381,8 @@ export default function GatewayMap({
         trackPoint: Number.isFinite(point) ? point : null,
         finished,
         failed,
+        startedAt: cleaning.startAt || null,
+        finishedAt: cleaning.finishAt || null,
       });
       if (moveFrame.current) return;
       moveFrame.current = requestAnimationFrame(apply);
@@ -460,6 +561,7 @@ export default function GatewayMap({
           color: toneColor,
           weight: 3,
           opacity: 0.95,
+          interactive: false,
         }).addTo(map);
         layers.current.push(rowLine);
         row.forEach((pt) => bounds.push(pt));
@@ -467,20 +569,22 @@ export default function GatewayMap({
       const robotNo = robot.robot_no?.trim() || "Robot";
       const robotNoLabel = robotNo.replace(/&/g, "&amp;").replace(/</g, "&lt;");
       const pins = [];
+      let numberPin = null;
       [
-        [robot.location, "#e11d48", robotNoLabel, false],
-        [centerOnRow(robot.location, robot.center, robot.reversing), "#e11d48", "Centre", false],
-        [robot.reversing, "#2563eb", "Reverse", true],
-      ].forEach(([point, color, label, star]) => {
+        [robot.location, "#e11d48", robotNoLabel, false, true],
+        [centerOnRow(robot.location, robot.center, robot.reversing), "#e11d48", "Centre", false, false],
+        [robot.reversing, "#2563eb", "Reverse", true, false],
+      ].forEach(([point, color, label, star, clickable]) => {
         const at = finitePoint(point);
         if (!at) return;
         const pin = L.marker(at, {
-          interactive: false,
-          keyboard: false,
-          icon: stationPinIcon(L, label, color, star, toneColor),
+          interactive: Boolean(clickable),
+          keyboard: Boolean(clickable),
+          icon: stationPinIcon(L, label, color, star, toneColor, clickable),
         }).addTo(map);
         layers.current.push(pin);
         pins.push({ marker: pin, label, pinColor: color, star });
+        if (clickable) numberPin = pin;
       });
 
       const block = robot.block || "—";
@@ -503,26 +607,21 @@ export default function GatewayMap({
         gwById[lastGw]?.lat,
         gwById[lastGw]?.lng,
       );
-      robotMarker.bindPopup(
-        `<div style="font-family:monospace;font-size:12px;background:#0f172a;
-          color:#e2e8f0;border:1px solid ${robotColor};border-radius:6px;
-          padding:8px 10px;min-width:185px;line-height:1.7;">
-          <strong style="color:${robotColor}">🤖 ${robotNo}</strong><br/>
-          <span style="color:#8899bb">Status:</span>
-          <span style="color:${robotColor}">${isRobotOnline ? "Online" : "Offline"}</span><br/>
-          <span style="color:#8899bb">Block:</span> ${block}<br/>
-          <span style="color:#8899bb">DevEUI:</span> ${robot?.deveui ?? "—"}<br/>
-          <span style="color:#8899bb">LoRa No:</span> ${robot?.lora_no ?? "—"}<br/>
-          <span style="color:#8899bb">Last Gateway:</span>
-          <span style="color:${gwColor}">${gwName}</span><br/>
-          <span style="color:#8899bb">Distance From Gateway:</span>
-          <span style="color:${robotColor}">${distance} km</span><br/>
-          <span style="color:#8899bb">Track point:</span> ${robot.track_point ?? "—"}<br/>
-           <span style="color:#8899bb">Open in map: </span>
-           <span ><a href="https://www.google.com/maps?q=${lat},${lng}" target="blank">View</a> </span>
-        </div>`,
-        { closeButton: false, className: "gw-popup" },
-      );
+      const popup = {
+        robotNo,
+        block,
+        gwName,
+        gwColor,
+        robotColor,
+        online: isRobotOnline,
+        distance,
+        lat,
+        lng,
+      };
+      const popupHtml = robotPopupHtml(robot, popup);
+      const popupOptions = { closeButton: false, className: "gw-popup" };
+      robotMarker.bindPopup(popupHtml, popupOptions);
+      numberPin?.bindPopup(popupHtml, popupOptions);
 
       //   robotMarker.bindTooltip(robotNo, {
       //     permanent: true,
@@ -540,10 +639,11 @@ export default function GatewayMap({
         const moving = cleaningTone(robot) === "progress";
         link = L.polyline([[lat, lng], gatewayAt], {
           color: toneColor,
-          weight: moving ? 2.5 : 1.5,
-          opacity: 1,
-          dashArray: moving ? "10 18" : "4 8",
+          weight: moving ? 2 : 1.5,
+          opacity: 0.9,
+          dashArray: moving ? LINK_DASH : "4 8",
           className: moving ? "robot-link-signal" : "",
+          interactive: false,
         }).addTo(map);
         layers.current.push(link);
       }
@@ -555,6 +655,10 @@ export default function GatewayMap({
         gatewayAt,
         rowLine,
         pins,
+        tone: cleaningTone(robot),
+        phase: markerPhase(robot),
+        popup,
+        numberPin,
       });
     });
 
@@ -600,8 +704,14 @@ export default function GatewayMap({
         }
         @keyframes robot-gear-spin-cw { to { transform: rotate(360deg); } }
         @keyframes robot-gear-spin-ccw { to { transform: rotate(-360deg); } }
-        @keyframes robot-link-signal { to { stroke-dashoffset: -56; } }
-        .robot-link-signal { animation: robot-link-signal 1.1s linear infinite; }
+        @keyframes robot-link-signal { to { stroke-dashoffset: -72; } }
+        .robot-link-signal {
+          animation: robot-link-signal 7s steps(18, end) infinite;
+        }
+        .leaflet-container.leaflet-dragging .robot-link-signal,
+        .leaflet-container.leaflet-zoom-anim .robot-link-signal {
+          animation-play-state: paused;
+        }
         .taypro-robot-icon { background: transparent; border: none; }
         @keyframes spin { to { transform:rotate(360deg); } }
 

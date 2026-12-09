@@ -120,6 +120,28 @@ export const CLEANING_COLOR = {
   idle: "#60a5fa",
 };
 
+/** 0–100 from the last track point. A finished cycle is 100. Point 25 is 30. */
+export function cleaningProgress(robot) {
+  if (robot?.cleaning_finished) return 100;
+  const p = Number(robot?.track_point);
+  if (!Number.isFinite(p)) return 0;
+  if (p >= 20 && p <= 29) return Math.round(((p - 19) / 20) * 100);
+  if (p === 30) return 50;
+  if (p >= 31 && p <= 39) return Math.round(((10 + (p - 30)) / 20) * 100);
+  if (p === 40) return 99;
+  return 0;
+}
+
+/** Forward Cleaning, Reverse Cleaning, Stuck, Finished, or At Dock. */
+export function cleaningPhaseLabel(robot) {
+  if (robot?.cleaning_failed) return "Stuck";
+  if (robot?.cleaning_finished) return "Finished";
+  const p = Number(robot?.track_point) || 0;
+  if (p >= 31 && p <= 39) return "Reverse Cleaning";
+  if (p >= 20 && p <= 30) return "Forward Cleaning";
+  return "At Dock";
+}
+
 /** failed, done, progress, or idle. A failed or finished cycle is not still in progress. */
 export function cleaningTone(robot) {
   if (robot?.cleaning_failed) return "failed";
@@ -193,4 +215,11 @@ export function selfCheckRowHeading() {
     { latitude: 18, longitude: 73.01 },
     { latitude: 18, longitude: 73.01 },
   )) throw new Error("centre pin on reverse");
+  if (cleaningPhaseLabel({ track_point: 25 }) !== "Forward Cleaning") throw new Error("phase forward");
+  if (cleaningProgress({ track_point: 25 }) !== 30) throw new Error("progress 25");
+  if (cleaningPhaseLabel({ track_point: 35 }) !== "Reverse Cleaning") throw new Error("phase reverse");
+  if (cleaningProgress({ track_point: 35 }) !== 75) throw new Error("progress 35");
+  if (cleaningPhaseLabel({ cleaning_failed: true, track_point: 25 }) !== "Stuck") throw new Error("phase stuck");
+  if (cleaningPhaseLabel({ cleaning_finished: true, track_point: 39 }) !== "Finished") throw new Error("phase finished");
+  if (cleaningProgress({ cleaning_finished: true, track_point: 39 }) !== 100) throw new Error("progress finished");
 }

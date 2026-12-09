@@ -1,7 +1,15 @@
 import RobotNoLink from "../../components/RobotNoLink";
 import { robotMarkerIcon } from "../../components/robotMarkerIcon";
 import socket, { joinSiteRoom, leaveSiteRoom } from "../../components/Socket";
-import { CLEANING_COLOR, centerOnRow, cleaningTone, isCleaningMove, positionOnRow } from "../../utils/rowHeading";
+import {
+  CLEANING_COLOR,
+  centerOnRow,
+  cleaningPhaseLabel,
+  cleaningProgress,
+  cleaningTone,
+  isCleaningMove,
+  positionOnRow,
+} from "../../utils/rowHeading";
 import React, {
   memo,
   useCallback,
@@ -100,6 +108,27 @@ function finitePoint(point) {
   const lng = Number(point?.longitude);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   return [lat, lng];
+}
+
+function formatWhen(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function phaseColor(phase) {
+  if (phase === "Stuck") return CLEANING_COLOR.failed;
+  if (phase === "Finished") return CLEANING_COLOR.done;
+  if (phase === "At Dock") return CLEANING_COLOR.idle;
+  return CLEANING_COLOR.progress;
 }
 
 function robotLatLng(robot) {
@@ -203,6 +232,18 @@ const RobotMarker = memo(function RobotMarker({ robot, selected, onSelect, marke
         <div>
           <strong style={{ color: ROBOT_COLOR }}><RobotNoLink robot={robot} /></strong>
           <br />
+          <span style={{ color: "#8899bb" }}>Cleaning:</span>{" "}
+          <span style={{ color: phaseColor(cleaningPhaseLabel(robot)) }}>
+            {cleaningPhaseLabel(robot)}
+          </span>
+          <br />
+          <span style={{ color: "#8899bb" }}>Start:</span> {formatWhen(robot.cleaning_started_at)}
+          <br />
+          <span style={{ color: "#8899bb" }}>Finish:</span>{" "}
+          {robot.cleaning_finished_at ? formatWhen(robot.cleaning_finished_at) : "Not finished"}
+          <br />
+          <span style={{ color: "#8899bb" }}>Progress:</span> {cleaningProgress(robot)}%
+          <br />
           <span style={{ color: "#8899bb" }}>Block:</span> {robot.block || "—"}
           <br />
           <span style={{ color: "#8899bb" }}>DevEUI:</span> {robot.deveui || "—"}
@@ -223,6 +264,8 @@ const RobotMarker = memo(function RobotMarker({ robot, selected, onSelect, marke
 }, (prev, next) =>
   prev.robot.cleaning_failed === next.robot.cleaning_failed &&
   prev.robot.cleaning_finished === next.robot.cleaning_finished &&
+  prev.robot.cleaning_started_at === next.robot.cleaning_started_at &&
+  prev.robot.cleaning_finished_at === next.robot.cleaning_finished_at &&
   prev.robot.track_point === next.robot.track_point &&
   prev.robot.current?.latitude === next.robot.current?.latitude &&
   prev.robot.current?.longitude === next.robot.current?.longitude &&
@@ -294,6 +337,8 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
         trackPoint: Number.isFinite(point) ? point : null,
         finished,
         failed,
+        startedAt: cleaning.startAt || null,
+        finishedAt: cleaning.finishAt || null,
       });
       if (frame) return;
       frame = requestAnimationFrame(() => {
@@ -316,6 +361,8 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
             track_point,
             cleaning_finished: update.finished,
             cleaning_failed: update.failed,
+            cleaning_started_at: update.startedAt || robot.cleaning_started_at,
+            cleaning_finished_at: update.finishedAt || robot.cleaning_finished_at,
             current: update.finished
               ? null
               : positionOnRow(
