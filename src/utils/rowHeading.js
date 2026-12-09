@@ -88,13 +88,14 @@ export function positionOnRow(dock, center, reversing, point) {
   return lerpPoint(mid, end, (pct - 0.5) / 0.5);
 }
 
-export function isCleaningMove(trackPoint) {
+export function isCleaningMove(trackPoint, robot) {
+  if (robot?.cleaning_finished) return false;
   const p = Number(trackPoint) || 0;
   return p >= 20 && p <= 39;
 }
 
-/** One panel table. The robot's long side stays this tall at every zoom. */
-export const ROW_HEIGHT_M = 2.4;
+/** Width of one panel table. The robot's long side stays this tall at every zoom. */
+export const ROW_HEIGHT_M = 5;
 const EARTH_MPP_Z0 = 156543.03392;
 
 export function metersPerPixel(lat, zoom) {
@@ -129,10 +130,11 @@ export function selfCheckRowHeading() {
   if (!isCleaningMove(24) || !isCleaningMove(30) || isCleaningMove(11) || isCleaningMove(40)) {
     throw new Error("cleaning move");
   }
+  if (isCleaningMove(39, { cleaning_finished: true })) throw new Error("finished still moving");
   const px18 = rowHeightPx(0, 18);
   const px19 = rowHeightPx(0, 19);
   if (Math.abs(px19 / px18 - 2) > 0.02) throw new Error(`zoom scale ${px18} ${px19}`);
-  if (px18 > 6) throw new Error(`row taller than one table at z18: ${px18}`);
+  if (px18 < 7 || px18 > 10) throw new Error(`row taller than one table at z18: ${px18}`);
   const placed = positionOnRow(
     { latitude: 18, longitude: 73 },
     { latitude: 18, longitude: 73.005 },

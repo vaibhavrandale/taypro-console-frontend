@@ -104,7 +104,7 @@ function finitePoint(point) {
 
 function robotLatLng(robot) {
   const dock = finitePoint(robot?.location);
-  if (!isCleaningMove(robot?.track_point)) return dock;
+  if (!isCleaningMove(robot?.track_point, robot)) return dock;
   return finitePoint(robot?.current) || dock;
 }
 
@@ -221,6 +221,7 @@ const RobotMarker = memo(function RobotMarker({ robot, selected, onSelect, marke
     </Marker>
   );
 }, (prev, next) =>
+  prev.robot.cleaning_finished === next.robot.cleaning_finished &&
   prev.robot.track_point === next.robot.track_point &&
   prev.robot.current?.latitude === next.robot.current?.latitude &&
   prev.robot.current?.longitude === next.robot.current?.longitude &&
@@ -283,26 +284,38 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
       const details = tracking.track_details;
       const last = details?.length ? details[details.length - 1] : null;
       const point = Number(last?.point ?? tracking.uplink?.data);
-      if (!Number.isFinite(point)) return;
-      pending.set(robotNo, point);
+      if (!Number.isFinite(point) && tracking?.cleaning?.finish !== true) return;
+      pending.set(robotNo, {
+        trackPoint: Number.isFinite(point) ? point : null,
+        finished: tracking?.cleaning?.finish === true,
+      });
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         let changed = false;
         const next = robotsRef.current.map((robot) => {
-          if (!pending.has(robot.robot_no)) return robot;
-          const track_point = pending.get(robot.robot_no);
-          if (robot.track_point === track_point) return robot;
+          const update = pending.get(robot.robot_no);
+          if (!update) return robot;
+          const track_point = update.trackPoint ?? robot.track_point;
+          if (
+            robot.track_point === track_point &&
+            robot.cleaning_finished === update.finished
+          ) {
+            return robot;
+          }
           changed = true;
           return {
             ...robot,
             track_point,
-            current: positionOnRow(
-              robot.location,
-              robot.center,
-              robot.reversing,
-              track_point,
-            ),
+            cleaning_finished: update.finished,
+            current: update.finished
+              ? null
+              : positionOnRow(
+                  robot.location,
+                  robot.center,
+                  robot.reversing,
+                  track_point,
+                ),
           };
         });
         pending.clear();

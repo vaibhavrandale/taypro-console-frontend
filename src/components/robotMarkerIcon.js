@@ -7,7 +7,7 @@ import { bearingDeg, isCleaningMove, rowHeightPx } from "../utils/rowHeading";
  * side and spins with the direction of travel.
  */
 export function robotMarkerIcon(L, robot, { lat, zoom } = {}) {
-  const cleaning = isCleaningMove(robot.track_point);
+  const cleaning = isCleaningMove(robot.track_point, robot);
   const returning = isReturning(robot.track_point);
   const imgH = Math.max(1, rowHeightPx(lat, zoom));
   const imgW = imgH * 0.8;
