@@ -321,10 +321,12 @@ const RobotLocation = () => {
                 </CTableDataCell>
                 <CTableDataCell>
                   {item.location ? (
-                    <>
+                    <div
+                      className="d-flex justify-content-center align-items-center flex-wrap"
+                      style={{ gap: 12 }}
+                    >
                       <CBadge color="success">Created</CBadge>
                       <Link
-                        className="ms-2"
                         to={`/${adminroute}/robot-location/${item.robot.robot_no}/${item.robot.site_id}`}
                       >
                         <CBadge color="info">Points</CBadge>
@@ -333,7 +335,6 @@ const RobotLocation = () => {
                       <CButton
                         color="danger"
                         size="sm"
-                        className="ms-2"
                         onClick={() => handleDelete(item.location)}
                       >
                         {deletingId === item.location._id ? (
@@ -345,7 +346,7 @@ const RobotLocation = () => {
                           "Delete"
                         )}
                       </CButton>
-                    </>
+                    </div>
                   ) : (
                     <Link
                       to={`/${adminroute}/robot-location/${item.robot.robot_no}/${item.robot.site_id}`}
