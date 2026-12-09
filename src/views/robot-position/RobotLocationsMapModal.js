@@ -1,7 +1,7 @@
 import RobotNoLink from "../../components/RobotNoLink";
 import { robotMarkerIcon } from "../../components/robotMarkerIcon";
 import socket, { joinSiteRoom, leaveSiteRoom } from "../../components/Socket";
-import { isCleaningMove, positionOnRow } from "../../utils/rowHeading";
+import { CLEANING_COLOR, centerOnRow, cleaningTone, isCleaningMove, positionOnRow } from "../../utils/rowHeading";
 import React, {
   memo,
   useCallback,
@@ -109,12 +109,12 @@ function robotLatLng(robot) {
 }
 
 function rowLatLngs(robot) {
-  return [robot?.location, robot?.center, robot?.reversing]
+  return [robot?.location, centerOnRow(robot?.location, robot?.center, robot?.reversing), robot?.reversing]
     .map(finitePoint)
     .filter(Boolean);
 }
 
-function stationIcon(label, color, star) {
+function stationIcon(label, color, star, bg = "rgba(255,255,255,.94)") {
   const mark = star
     ? `<div style="color:${color};font-size:16px;line-height:1;text-shadow:0 0 2px #fff,0 0 2px #fff;">★</div>`
     : `<div style="width:12px;height:12px;background:${color};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 2px rgba(0,0,0,.45);"></div>`;
@@ -123,7 +123,7 @@ function stationIcon(label, color, star) {
     iconSize: [80, 36],
     iconAnchor: [40, 34],
     html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;">
-      <div style="background:rgba(255,255,255,.94);color:#111;font:600 11px/1.2 sans-serif;padding:1px 5px;border-radius:2px;margin-bottom:2px;white-space:nowrap;">${label}</div>
+      <div style="background:${bg};color:#111;font:600 11px/1.2 sans-serif;padding:1px 5px;border-radius:2px;margin-bottom:2px;white-space:nowrap;">${label}</div>
       ${mark}
     </div>`,
   });
@@ -221,6 +221,7 @@ const RobotMarker = memo(function RobotMarker({ robot, selected, onSelect, marke
     </Marker>
   );
 }, (prev, next) =>
+  prev.robot.cleaning_failed === next.robot.cleaning_failed &&
   prev.robot.cleaning_finished === next.robot.cleaning_finished &&
   prev.robot.track_point === next.robot.track_point &&
   prev.robot.current?.latitude === next.robot.current?.latitude &&
@@ -284,10 +285,15 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
       const details = tracking.track_details;
       const last = details?.length ? details[details.length - 1] : null;
       const point = Number(last?.point ?? tracking.uplink?.data);
-      if (!Number.isFinite(point) && tracking?.cleaning?.finish !== true) return;
+      const cleaning = tracking?.cleaning || {};
+      const finished = cleaning.finish === true;
+      const failed =
+        cleaning.cleaning_cancelled === true || cleaning.battery_dead === true;
+      if (!Number.isFinite(point) && !finished && !failed) return;
       pending.set(robotNo, {
         trackPoint: Number.isFinite(point) ? point : null,
-        finished: tracking?.cleaning?.finish === true,
+        finished,
+        failed,
       });
       if (frame) return;
       frame = requestAnimationFrame(() => {
@@ -299,7 +305,8 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
           const track_point = update.trackPoint ?? robot.track_point;
           if (
             robot.track_point === track_point &&
-            robot.cleaning_finished === update.finished
+            robot.cleaning_finished === update.finished &&
+            robot.cleaning_failed === update.failed
           ) {
             return robot;
           }
@@ -308,6 +315,7 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
             ...robot,
             track_point,
             cleaning_finished: update.finished,
+            cleaning_failed: update.failed,
             current: update.finished
               ? null
               : positionOnRow(
@@ -535,13 +543,21 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
                   <Polyline
                     key={`${r._id}-row`}
                     positions={row}
-                    pathOptions={{ color: "#ffffff", weight: 2, opacity: 0.75 }}
+                    pathOptions={{
+                      color: CLEANING_COLOR[cleaningTone(r)],
+                      weight: 3,
+                      opacity: 0.95,
+                    }}
                   />
                 ) : null;
               })}
               {robots.flatMap((r) =>
                 ROW_STATIONS.map(([key, label, color, star]) => {
-                  const at = finitePoint(r[key]);
+                  const at = finitePoint(
+                    key === "center"
+                      ? centerOnRow(r.location, r.center, r.reversing)
+                      : r[key],
+                  );
                   if (!at) return null;
                   const text =
                     key === "location"
@@ -553,7 +569,7 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
                     <Marker
                       key={`${r._id}-${key}`}
                       position={at}
-                      icon={stationIcon(text, color, star)}
+                      icon={stationIcon(text, color, star, CLEANING_COLOR[cleaningTone(r)])}
                       interactive={false}
                     />
                   );

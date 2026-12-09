@@ -2,7 +2,7 @@ import axios from "axios";
 import { useEffect, useRef, useState, useCallback, useReducer } from "react";
 import { robotMarkerIcon } from "./robotMarkerIcon";
 import socket, { joinSiteRoom, leaveSiteRoom } from "./Socket";
-import { isCleaningMove, positionOnRow } from "../utils/rowHeading";
+import { CLEANING_COLOR, centerOnRow, cleaningTone, isCleaningMove, positionOnRow } from "../utils/rowHeading";
 
 /* ─── Leaflet lazy-loader (singleton) ──────────────────────── */
 const loadLeaflet = (() => {
@@ -64,7 +64,7 @@ const finitePoint = (point) => {
 };
 
 const rowLatLngs = (robot) =>
-  [robot.location, robot.center, robot.reversing]
+  [robot.location, centerOnRow(robot.location, robot.center, robot.reversing), robot.reversing]
     .map(finitePoint)
     .filter(Boolean);
 
@@ -73,6 +73,34 @@ const robotLatLng = (robot) => {
   if (!isCleaningMove(robot.track_point, robot)) return dock;
   return finitePoint(robot.current) || dock;
 };
+
+function stationPinIcon(L, label, pinColor, star, bg) {
+  const mark = star
+    ? `<div style="color:${pinColor};font-size:16px;line-height:1;text-shadow:0 0 2px #fff,0 0 2px #fff;">★</div>`
+    : `<div style="width:12px;height:12px;background:${pinColor};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 2px rgba(0,0,0,.45);"></div>`;
+  return L.divIcon({
+    className: "",
+    iconSize: [80, 36],
+    iconAnchor: [40, 34],
+    html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;">
+      <div style="background:${bg};color:#111;font:600 11px/1.2 sans-serif;padding:1px 5px;border-radius:2px;margin-bottom:2px;white-space:nowrap;">${label}</div>
+      ${mark}
+    </div>`,
+  });
+}
+
+function paintLink(link, robot) {
+  if (!link) return;
+  const moving = cleaningTone(robot) === "progress";
+  link.setStyle({
+    color: CLEANING_COLOR[cleaningTone(robot)],
+    weight: moving ? 2.5 : 1.5,
+    opacity: 1,
+    dashArray: moving ? "10 18" : "4 8",
+  });
+  const el = link.getElement?.();
+  if (el) el.classList.toggle("robot-link-signal", moving);
+}
 
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   // ✅ Validate
@@ -195,13 +223,14 @@ export default function GatewayMap({
       const L = window.L;
       if (!map || !L || !robotMarks.current.size) return;
       const zoom = map.getZoom();
-      pendingPoints.current.forEach(({ trackPoint, finished }, robotNo) => {
+      pendingPoints.current.forEach(({ trackPoint, finished, failed }, robotNo) => {
         const entry = robotMarks.current.get(robotNo);
         const point = trackPoint ?? entry?.robot.track_point;
         if (
           !entry?.marker ||
           (entry.robot.track_point === point &&
-            entry.robot.cleaning_finished === finished)
+            entry.robot.cleaning_finished === finished &&
+            entry.robot.cleaning_failed === failed)
         ) {
           return;
         }
@@ -209,6 +238,7 @@ export default function GatewayMap({
           ...entry.robot,
           track_point: point,
           cleaning_finished: finished,
+          cleaning_failed: failed,
           current: finished
             ? null
             : positionOnRow(
@@ -223,6 +253,15 @@ export default function GatewayMap({
         if (!at) return;
         entry.marker.setLatLng(at);
         entry.marker.setIcon(robotMarkerIcon(L, robot, { lat: at[0], zoom }));
+        if (entry.link && entry.gatewayAt) {
+          entry.link.setLatLngs([at, entry.gatewayAt]);
+          paintLink(entry.link, robot);
+        }
+        const toneColor = CLEANING_COLOR[cleaningTone(robot)];
+        if (entry.rowLine) entry.rowLine.setStyle({ color: toneColor });
+        entry.pins?.forEach((pin) => {
+          pin.marker.setIcon(stationPinIcon(L, pin.label, pin.pinColor, pin.star, toneColor));
+        });
       });
       pendingPoints.current.clear();
     };
@@ -234,10 +273,15 @@ export default function GatewayMap({
       const details = tracking.track_details;
       const last = details?.length ? details[details.length - 1] : null;
       const point = Number(last?.point ?? tracking.uplink?.data);
-      if (!Number.isFinite(point) && tracking?.cleaning?.finish !== true) return;
+      const cleaning = tracking?.cleaning || {};
+      const finished = cleaning.finish === true;
+      const failed =
+        cleaning.cleaning_cancelled === true || cleaning.battery_dead === true;
+      if (!Number.isFinite(point) && !finished && !failed) return;
       pendingPoints.current.set(robotNo, {
         trackPoint: Number.isFinite(point) ? point : null,
-        finished: tracking?.cleaning?.finish === true,
+        finished,
+        failed,
       });
       if (moveFrame.current) return;
       moveFrame.current = requestAnimationFrame(apply);
@@ -396,21 +440,6 @@ export default function GatewayMap({
       layers.current.push(marker, circle);
       bounds.push([lat, lng]);
     });
-    const gatewayColors = [
-      "rgba(240, 140, 25, 0.95)",
-      "rgb(57, 214, 0)",
-      "rgb(84, 126, 243)",
-      "rgb(255, 242, 0)",
-      "rgb(255, 0, 255)",
-      "rgb(0, 255, 255)",
-    ];
-
-    /* create dynamic color map */
-    const gatewayColorMap = {};
-
-    Object.keys(gwById).forEach((gatewayId, index) => {
-      gatewayColorMap[gatewayId] = gatewayColors[index % gatewayColors.length];
-    });
 
     /* ═══ ROBOTS ════════════════════════════════════════════ */
     // ✅ NEW — flat object shape from updated API
@@ -423,42 +452,35 @@ export default function GatewayMap({
       const placed = robotLatLng(robot);
       if (!placed) return;
       const [lat, lng] = placed;
+      const toneColor = CLEANING_COLOR[cleaningTone(robot)];
       const row = rowLatLngs(robot);
+      let rowLine = null;
       if (row.length > 1) {
-        const line = L.polyline(row, {
-          color: "rgba(255,255,255,0.75)",
-          weight: 2,
-          opacity: 0.9,
+        rowLine = L.polyline(row, {
+          color: toneColor,
+          weight: 3,
+          opacity: 0.95,
         }).addTo(map);
-        layers.current.push(line);
+        layers.current.push(rowLine);
         row.forEach((pt) => bounds.push(pt));
       }
       const robotNo = robot.robot_no?.trim() || "Robot";
       const robotNoLabel = robotNo.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const pins = [];
       [
         [robot.location, "#e11d48", robotNoLabel, false],
-        [robot.center, "#e11d48", "Centre", false],
+        [centerOnRow(robot.location, robot.center, robot.reversing), "#e11d48", "Centre", false],
         [robot.reversing, "#2563eb", "Reverse", true],
       ].forEach(([point, color, label, star]) => {
         const at = finitePoint(point);
         if (!at) return;
-        const mark = star
-          ? `<div style="color:${color};font-size:16px;line-height:1;text-shadow:0 0 2px #fff,0 0 2px #fff;">★</div>`
-          : `<div style="width:12px;height:12px;background:${color};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 2px rgba(0,0,0,.45);"></div>`;
         const pin = L.marker(at, {
           interactive: false,
           keyboard: false,
-          icon: L.divIcon({
-            className: "",
-            iconSize: [80, 36],
-            iconAnchor: [40, 34],
-            html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;">
-              <div style="background:rgba(255,255,255,.94);color:#111;font:600 11px/1.2 sans-serif;padding:1px 5px;border-radius:2px;margin-bottom:2px;white-space:nowrap;">${label}</div>
-              ${mark}
-            </div>`,
-          }),
+          icon: stationPinIcon(L, label, color, star, toneColor),
         }).addTo(map);
         layers.current.push(pin);
+        pins.push({ marker: pin, label, pinColor: color, star });
       });
 
       const block = robot.block || "—";
@@ -475,7 +497,6 @@ export default function GatewayMap({
       const robotIcon = robotMarkerIcon(L, robot, { lat, zoom: map.getZoom() });
 
       const robotMarker = L.marker([lat, lng], { icon: robotIcon }).addTo(map);
-      robotMarks.current.set(robot.robot_no, { marker: robotMarker, robot, lat });
       const distance = calculateDistance(
         lat,
         lng,
@@ -512,39 +533,29 @@ export default function GatewayMap({
 
       layers.current.push(robotMarker);
       bounds.push([lat, lng]);
-      const lineColor = gatewayColorMap[lastGw];
-      /* ── link line: robot → matched gateway ────────────── */
+      let link = null;
+      let gatewayAt = null;
       if (matchedGw && gwCoords[lastGw]) {
-        const line = L.polyline([[lat, lng], gwCoords[lastGw]], {
-          color: lineColor,
-          weight: 1.5,
+        gatewayAt = gwCoords[lastGw];
+        const moving = cleaningTone(robot) === "progress";
+        link = L.polyline([[lat, lng], gatewayAt], {
+          color: toneColor,
+          weight: moving ? 2.5 : 1.5,
           opacity: 1,
-          dashArray: "4 8",
+          dashArray: moving ? "10 18" : "4 8",
+          className: moving ? "robot-link-signal" : "",
         }).addTo(map);
-
-        // small label at midpoint showing gateway name
-        // const mid = [
-        //   (lat + gwCoords[lastGw][0]) / 2,
-        //   (lng + gwCoords[lastGw][1]) / 2,
-        // ];
-        // const midLabel = L.marker(mid, {
-        //   icon: L.divIcon({
-        //     html: `<div style="
-        //       font-family:monospace;font-size:9px;
-        //       background:rgba(10,18,40,.78);
-        //       border:1px solid rgba(255,255,255,.18);
-        //       border-radius:3px;padding:1px 5px;
-        //       color:rgba(255,255,255,.6);white-space:nowrap;">
-        //       ${matchedGw.isOnline ? "🟢" : "🔴"} ${gwName}
-        //     </div>`,
-        //     className: "",
-        //     iconAnchor: [0, 0],
-        //   }),
-        //   interactive: false,
-        // }).addTo(map);
-
-        // layers.current.push(line, midLabel);
+        layers.current.push(link);
       }
+      robotMarks.current.set(robot.robot_no, {
+        marker: robotMarker,
+        robot,
+        lat,
+        link,
+        gatewayAt,
+        rowLine,
+        pins,
+      });
     });
 
     const fitRobotSize = () => {
@@ -589,6 +600,8 @@ export default function GatewayMap({
         }
         @keyframes robot-gear-spin-cw { to { transform: rotate(360deg); } }
         @keyframes robot-gear-spin-ccw { to { transform: rotate(-360deg); } }
+        @keyframes robot-link-signal { to { stroke-dashoffset: -56; } }
+        .robot-link-signal { animation: robot-link-signal 1.1s linear infinite; }
         .taypro-robot-icon { background: transparent; border: none; }
         @keyframes spin { to { transform:rotate(360deg); } }
 
