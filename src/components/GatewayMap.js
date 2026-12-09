@@ -706,7 +706,7 @@ export default function GatewayMap({
         @keyframes robot-gear-spin-ccw { to { transform: rotate(-360deg); } }
         @keyframes robot-link-signal { to { stroke-dashoffset: -72; } }
         .robot-link-signal {
-          animation: robot-link-signal 7s steps(18, end) infinite;
+          animation: robot-link-signal 7s linear infinite;
         }
         .leaflet-container.leaflet-dragging .robot-link-signal,
         .leaflet-container.leaflet-zoom-anim .robot-link-signal {
