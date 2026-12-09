@@ -75,6 +75,25 @@ function lerpPoint(a, b, t) {
   };
 }
 
+/** A centre saved on the dock or the reverse pin is not a midpoint. Rows are hundreds of metres. */
+function distinct(a, b) {
+  const dlat = (a.latitude - b.latitude) * 111320;
+  const dlng =
+    (a.longitude - b.longitude) * 111320 * Math.cos((a.latitude * Math.PI) / 180);
+  return Math.hypot(dlat, dlng) >= 15;
+}
+
+/** Centre pin to draw. Null when it was never set, or it sits on the dock or reverse. */
+export function centerOnRow(dock, center, reversing) {
+  const mid = pairObj(center);
+  if (!mid) return null;
+  const start = pairObj(dock);
+  const end = pairObj(reversing);
+  if (start && !distinct(mid, start)) return null;
+  if (end && !distinct(mid, end)) return null;
+  return mid;
+}
+
 /** Same placement as the API: dock is 0, centre is halfway, reverse is 1. */
 export function positionOnRow(dock, center, reversing, point) {
   const start = pairObj(dock);
@@ -82,7 +101,7 @@ export function positionOnRow(dock, center, reversing, point) {
   const end = pairObj(reversing);
   if (!end) return start;
   const pct = Math.min(1, Math.max(0, pointToSegmentPct(point)));
-  const mid = pairObj(center);
+  const mid = centerOnRow(dock, center, reversing);
   if (!mid) return lerpPoint(start, end, pct);
   if (pct <= 0.5) return lerpPoint(start, mid, pct / 0.5);
   return lerpPoint(mid, end, (pct - 0.5) / 0.5);
@@ -92,6 +111,21 @@ export function isCleaningMove(trackPoint, robot) {
   if (robot?.cleaning_finished) return false;
   const p = Number(trackPoint) || 0;
   return p >= 20 && p <= 39;
+}
+
+export const CLEANING_COLOR = {
+  progress: "#f0c43a",
+  done: "#3ee0b0",
+  failed: "#fb7185",
+  idle: "#60a5fa",
+};
+
+/** failed, done, progress, or idle. A failed or finished cycle is not still in progress. */
+export function cleaningTone(robot) {
+  if (robot?.cleaning_failed) return "failed";
+  if (robot?.cleaning_finished) return "done";
+  if (isCleaningMove(robot?.track_point, robot)) return "progress";
+  return "idle";
 }
 
 /** Width of one panel table. The robot's long side stays this tall at every zoom. */
@@ -131,6 +165,11 @@ export function selfCheckRowHeading() {
     throw new Error("cleaning move");
   }
   if (isCleaningMove(39, { cleaning_finished: true })) throw new Error("finished still moving");
+  if (cleaningTone({ cleaning_failed: true, track_point: 24 }) !== "failed") throw new Error("tone failed wins");
+  if (cleaningTone({ track_point: 24 }) !== "progress") throw new Error("tone progress");
+  if (cleaningTone({ cleaning_finished: true, track_point: 39 }) !== "done") throw new Error("tone done");
+  if (cleaningTone({ cleaning_failed: true }) !== "failed") throw new Error("tone failed");
+  if (cleaningTone({}) !== "idle") throw new Error("tone idle");
   const px18 = rowHeightPx(0, 18);
   const px19 = rowHeightPx(0, 19);
   if (Math.abs(px19 / px18 - 2) > 0.02) throw new Error(`zoom scale ${px18} ${px19}`);
@@ -142,4 +181,16 @@ export function selfCheckRowHeading() {
     24,
   );
   if (Math.abs(placed.longitude - 73.005) > 1e-6) throw new Error("place");
+  const collapsed = positionOnRow(
+    { latitude: 18, longitude: 73 },
+    { latitude: 18, longitude: 73.01 },
+    { latitude: 18, longitude: 73.01 },
+    25,
+  );
+  if (Math.abs(collapsed.longitude - 73.006) > 1e-6) throw new Error("collapsed centre");
+  if (centerOnRow(
+    { latitude: 18, longitude: 73 },
+    { latitude: 18, longitude: 73.01 },
+    { latitude: 18, longitude: 73.01 },
+  )) throw new Error("centre pin on reverse");
 }
