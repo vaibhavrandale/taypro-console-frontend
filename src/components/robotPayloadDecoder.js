@@ -41,6 +41,14 @@ export const BASE64_EVENT_MAP = {
   "UQ==": { desc: "MDS returned at 2nd location", code: "51", type: "mds" },
   "AA==": { desc: "Connected to Gateway", code: "00", type: "reset" },
   "GQ==": { desc: "Ready to Clean", code: "19", type: "cleaning" },
+  "Pw==": {
+    desc: "MRAE - Max. Resume Attempt Exceeded",
+    code: "3f",
+    type: "cleaning",
+  },
+
+  "ZA==": { desc: "Dock Right", code: "64", type: "cleaning" },
+  "ZQ==": { desc: "Dock Left", code: "65", type: "cleaning" },
 
   /* Dynamic metrics (Base64 only ones) */
   "7w==": {
