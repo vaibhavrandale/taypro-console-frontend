@@ -23,6 +23,8 @@ export const BASE64_EVENT_MAP = {
   "OQ==": { desc: "Tracking Point 39", code: "39", type: "tracking" },
   "QA==": { desc: "Tracking Point 40", code: "40", type: "tracking" },
 
+  "AQ==": { desc: "Already connected", code: "01", type: "robot_alert" },
+
   /* Cleaning */
   "EQ==": { desc: "Cleaning Start", code: "11", type: "cleaning" },
   "Ew==": { desc: "Intelligent Cleaning Start", code: "13", type: "cleaning" },
