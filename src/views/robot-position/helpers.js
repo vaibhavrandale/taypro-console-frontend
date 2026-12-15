@@ -363,7 +363,7 @@ export const getCleaningPercentage = (pt, robot) => {
 };
 
 /**
- * Finished under 80% of this robot's max cleaning time: subtract the
+ * Finished under 20% of this robot's max cleaning time: subtract the
  * uncovered share of the row from the track percentage.
  * 60 min max, 37 min actual → 38% not covered → a 100% bar becomes 62%.
  */
