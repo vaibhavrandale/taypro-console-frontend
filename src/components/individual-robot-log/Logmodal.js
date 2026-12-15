@@ -157,7 +157,9 @@ const Logmodal = ({ _id, modalState, onClose, userInfo }) => {
             {/* 🔷 HEADER SUMMARY */}
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div>
-                <h5 className="mb-0"><RobotNoLink robot={log} /></h5>
+                <h5 className="mb-0">
+                  <RobotNoLink robot={log} />
+                </h5>
                 <small className="text-medium-emphasis">
                   {log.site_id} | {log.block}
                 </small>
@@ -168,14 +170,15 @@ const Logmodal = ({ _id, modalState, onClose, userInfo }) => {
             <CCard className="mb-3">
               <CCardHeader className="d-flex justify-content-between align-items-center">
                 <span>Robot Movement</span>
-                {userInfo.role === "Master Admin" && (
-                  <Link
-                    to={`/master-admin/robots-tracker/update/${_id}`}
-                    className="btn btn-sm btn-primary"
-                  >
-                    Update
-                  </Link>
-                )}
+                {userInfo.role === "Master Admin" &&
+                  userInfo.email === "vishwajeet.u@taypro.in" && (
+                    <Link
+                      to={`/master-admin/robots-tracker/update/${_id}`}
+                      className="btn btn-sm btn-primary"
+                    >
+                      Update
+                    </Link>
+                  )}
               </CCardHeader>
               <CCardBody className="py-4 overflow-x-auto">
                 <Robot
