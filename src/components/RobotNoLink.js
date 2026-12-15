@@ -11,6 +11,7 @@ const RobotNoLink = ({
   block,
   className = "",
   children,
+  disableLink = false,
 }) => {
   const params = useParams();
   const userInfo = useSelector((state) => state.userInfo);
@@ -23,7 +24,7 @@ const RobotNoLink = ({
   const to = getRobotOperatingPath(userInfo?.role, site, blk, no);
   const classNames = ["robot-no-link", className].filter(Boolean).join(" ");
 
-  if (!to) {
+  if (!to || disableLink) {
     return <span className={classNames}>{children ?? no}</span>;
   }
 

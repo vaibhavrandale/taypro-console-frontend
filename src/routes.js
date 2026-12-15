@@ -371,6 +371,9 @@ const SurveyResponses = React.lazy(
 const SitewaiseLog = React.lazy(
   () => import("./views/master-admin/all-site-cleaninglog/SitewaiseLog"),
 );
+const RobotDayCleaning = React.lazy(
+  () => import("./views/master-admin/all-site-cleaninglog/RobotDayCleaning"),
+);
 
 const ModulesCleaningReport = React.lazy(
   () =>
@@ -1412,6 +1415,15 @@ const routes = [
     element: (
       <MasterAdminRoute>
         <SitewaiseLog />
+      </MasterAdminRoute>
+    ),
+  },
+  {
+    path: "/master-admin/all-site-cleaning-log/robot-day/:site_id/:date/:robot_no",
+    name: "Master Admin Robot Day",
+    element: (
+      <MasterAdminRoute>
+        <RobotDayCleaning />
       </MasterAdminRoute>
     ),
   },
@@ -4352,6 +4364,15 @@ const routes = [
       </ProjectAdminRoute>
     ),
   },
+  {
+    path: "/project-admin/all-site-cleaning-log/robot-day/:site_id/:date/:robot_no",
+    name: "Project Admin Robot Day",
+    element: (
+      <ProjectAdminRoute>
+        <RobotDayCleaning />
+      </ProjectAdminRoute>
+    ),
+  },
 
   {
     path: "/project-admin/all-site-cleaning-log/cleaning-report/:site_id",
@@ -5433,6 +5454,15 @@ const routes = [
     ),
   },
   {
+    path: "/project-user/all-site-cleaning-log/robot-day/:site_id/:date/:robot_no",
+    name: "Project User Robot Day",
+    element: (
+      <ProjectUserRoute>
+        <RobotDayCleaning />
+      </ProjectUserRoute>
+    ),
+  },
+  {
     path: "/project-user/all-site-cleaning-log/cleaning-report/:site_id",
     name: "Project User Cleaning Report",
     element: (
@@ -6484,6 +6514,15 @@ const routes = [
     element: (
       <ServiceAdminRoute>
         <SitewaiseLog />
+      </ServiceAdminRoute>
+    ),
+  },
+  {
+    path: "/service-admin/all-site-cleaning-log/robot-day/:site_id/:date/:robot_no",
+    name: "Service Admin Robot Day",
+    element: (
+      <ServiceAdminRoute>
+        <RobotDayCleaning />
       </ServiceAdminRoute>
     ),
   },
@@ -7769,6 +7808,15 @@ const routes = [
       </ServiceUserRoute>
     ),
   },
+  {
+    path: "/service-user/all-site-cleaning-log/robot-day/:site_id/:date/:robot_no",
+    name: "Service User Robot Day",
+    element: (
+      <ServiceUserRoute>
+        <RobotDayCleaning />
+      </ServiceUserRoute>
+    ),
+  },
 
   {
     path: "/service-user/all-site-cleaning-log/cleaning-report/:site_id",
@@ -8537,6 +8585,15 @@ const routes = [
     ),
   },
   {
+    path: "/site-technician/cleaning-log-sites/robot-day/:site_id/:date/:robot_no",
+    name: "Site Technician Robot Day",
+    element: (
+      <SiteTechnicianRoute>
+        <RobotDayCleaning />
+      </SiteTechnicianRoute>
+    ),
+  },
+  {
     path: "/site-technician/service-tickets",
     name: "Service Tickets",
     element: (
@@ -9009,6 +9066,15 @@ const routes = [
       </ClientAdminRoute>
     ),
   },
+  {
+    path: "/client-admin/cleaning-log-sites/robot-day/:site_id/:date/:robot_no",
+    name: "Client Robot Day",
+    element: (
+      <ClientAdminRoute>
+        <RobotDayCleaning />
+      </ClientAdminRoute>
+    ),
+  },
 
   {
     path: "/client-admin/statistics",
@@ -9283,6 +9349,15 @@ const routes = [
       </ClientSiteInchargeRoute>
     ),
   },
+  {
+    path: "/site-incharge/cleaning-log-sites/robot-day/:site_id/:date/:robot_no",
+    name: "Site Incharge Robot Day",
+    element: (
+      <ClientSiteInchargeRoute>
+        <RobotDayCleaning />
+      </ClientSiteInchargeRoute>
+    ),
+  },
   // ------------------------client Site Incharge---------------------------------
 
   // ---------------------client Site Technician--------------------------------
@@ -9392,6 +9467,15 @@ const routes = [
     element: (
       <ClientSiteTechnicianRoute>
         <ClientCleaningLog />
+      </ClientSiteTechnicianRoute>
+    ),
+  },
+  {
+    path: "/client-site-technician/cleaning-log-sites/robot-day/:site_id/:date/:robot_no",
+    name: "Client Technician Robot Day",
+    element: (
+      <ClientSiteTechnicianRoute>
+        <RobotDayCleaning />
       </ClientSiteTechnicianRoute>
     ),
   },

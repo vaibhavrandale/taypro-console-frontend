@@ -23,7 +23,7 @@ import {
   CProgress,
   CProgressBar,
 } from "@coreui/react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useSelector } from "react-redux";
 import axios from "axios";
@@ -124,6 +124,7 @@ const SitewaiseLog = () => {
   // const authtoken = useSelector((state) => state.authtoken);
   const userInfo = useSelector((state) => state.userInfo);
   const { site_id } = useParams();
+  const navigate = useNavigate();
 
   const [startDate, setStartDate] = useState(
     new Date().toISOString().split("T")[0],
@@ -692,10 +693,12 @@ const SitewaiseLog = () => {
     );
   });
 
-  const OpenCleaningModal = (logId) => {
-    setSelectedLogId(logId);
-    setModalOpen(true);
-    // Here you can set the state to open the modal and pass the logId to it
+  const openRobotDay = (log) => {
+    const prefix = window.location.pathname.split("/all-site-cleaning-log")[0];
+    const q = log._id ? `?log=${log._id}` : "";
+    navigate(
+      `${prefix}/all-site-cleaning-log/robot-day/${site_id}/${startDate}/${encodeURIComponent(log.robot_no)}${q}`,
+    );
   };
 
   //i want  data in output like this  1h 30m 20s
@@ -940,14 +943,19 @@ const SitewaiseLog = () => {
                               <CTableDataCell>{index + 1}</CTableDataCell>
                               <CTableDataCell
                                 className="cursor-pointer"
-                                onClick={() => OpenCleaningModal(log._id)}
+                                onClick={() => openRobotDay(log)}
                                 color={
                                   successRobotCount[log.robot_no] > 1
                                     ? "success"
                                     : ""
                                 }
                               >
-                                <RobotNoLink robot={log} />
+                                <RobotNoLink robot={log} disableLink />
+                                  {log.finished_early ? (
+                                    <CBadge color="warning" className="ms-1">
+                                      Early
+                                    </CBadge>
+                                  ) : null}
                               </CTableDataCell>
 
                           
@@ -1090,14 +1098,21 @@ const SitewaiseLog = () => {
                                 <CTableDataCell>{index + 1}</CTableDataCell>
                                 <CTableDataCell
                                   className="cursor-pointer"
-                                  onClick={() => OpenCleaningModal(log._id)}
+                                  onClick={() => openRobotDay(log)}
                                   color={
-                                    successRobotCount[log.robot_no] > 1
-                                      ? "success"
-                                      : ""
+                                    log.finished_early
+                                      ? "warning"
+                                      : successRobotCount[log.robot_no] > 1
+                                        ? "success"
+                                        : ""
                                   }
                                 >
-                                  <RobotNoLink robot={log} />
+                                  <RobotNoLink robot={log} disableLink />
+                                  {log.finished_early ? (
+                                    <CBadge color="warning" className="ms-1">
+                                      Early
+                                    </CBadge>
+                                  ) : null}
                                 </CTableDataCell>
 
                                 {/* STATUS */}
@@ -1263,14 +1278,19 @@ const SitewaiseLog = () => {
                               <CTableDataCell>{index + 1}</CTableDataCell>
                               <CTableDataCell
                                 className="cursor-pointer"
-                                onClick={() => OpenCleaningModal(log._id)}
+                                onClick={() => openRobotDay(log)}
                                 color={
                                   inProgressRobotCount[log.robot_no] > 1
                                     ? "warning"
                                     : ""
                                 }
                               >
-                                <RobotNoLink robot={log} />
+                                <RobotNoLink robot={log} disableLink />
+                                  {log.finished_early ? (
+                                    <CBadge color="warning" className="ms-1">
+                                      Early
+                                    </CBadge>
+                                  ) : null}
                               </CTableDataCell>
                               <CTableDataCell>
                                 {log.cleaning?.start &&
@@ -1345,14 +1365,19 @@ const SitewaiseLog = () => {
                                 <CTableDataCell>{index + 1}</CTableDataCell>
                                 <CTableDataCell
                                   className="cursor-pointer"
-                                  onClick={() => OpenCleaningModal(log._id)}
+                                  onClick={() => openRobotDay(log)}
                                   color={
                                     inProgressRobotCount[log.robot_no] > 1
                                       ? "warning"
                                       : ""
                                   }
                                 >
-                                  <RobotNoLink robot={log} />
+                                  <RobotNoLink robot={log} disableLink />
+                                  {log.finished_early ? (
+                                    <CBadge color="warning" className="ms-1">
+                                      Early
+                                    </CBadge>
+                                  ) : null}
                                 </CTableDataCell>
                                 <CTableDataCell>{log.block}</CTableDataCell>
                                 <CTableDataCell>
@@ -1452,14 +1477,19 @@ const SitewaiseLog = () => {
                               <CTableDataCell>{index + 1}</CTableDataCell>
                               <CTableDataCell
                                 className="cursor-pointer"
-                                onClick={() => OpenCleaningModal(log._id)}
+                                onClick={() => openRobotDay(log)}
                                 color={
                                   failureRobotCount[log.robot_no] > 1
                                     ? "danger"
                                     : ""
                                 }
                               >
-                                <RobotNoLink robot={log} />
+                                <RobotNoLink robot={log} disableLink />
+                                  {log.finished_early ? (
+                                    <CBadge color="warning" className="ms-1">
+                                      Early
+                                    </CBadge>
+                                  ) : null}
                               </CTableDataCell>
                               <CTableDataCell>{log.block}</CTableDataCell>
                           
@@ -1538,14 +1568,19 @@ const SitewaiseLog = () => {
                                 <CTableDataCell>{index + 1}</CTableDataCell>
                                 <CTableDataCell
                                   className="cursor-pointer"
-                                  onClick={() => OpenCleaningModal(log._id)}
+                                  onClick={() => openRobotDay(log)}
                                   color={
                                     failureRobotCount[log.robot_no] > 1
                                       ? "danger"
                                       : ""
                                   }
                                 >
-                                  <RobotNoLink robot={log} />
+                                  <RobotNoLink robot={log} disableLink />
+                                  {log.finished_early ? (
+                                    <CBadge color="warning" className="ms-1">
+                                      Early
+                                    </CBadge>
+                                  ) : null}
                                 </CTableDataCell>
                                 <CTableDataCell>{log.block}</CTableDataCell>
                                 {/* <CTableDataCell>
@@ -1648,7 +1683,7 @@ const SitewaiseLog = () => {
                           filteredOffline.map((log, index) => (
                             <CTableRow key={index}>
                               <CTableDataCell>{index + 1}</CTableDataCell>
-                              <CTableDataCell><RobotNoLink robot={log} /></CTableDataCell>
+                              <CTableDataCell className="cursor-pointer" onClick={() => openRobotDay(log)}><RobotNoLink robot={log} disableLink /></CTableDataCell>
                               <CTableDataCell>{log.block}</CTableDataCell>
                               <CTableDataCell>
                                 {log.createdAt &&
@@ -1741,7 +1776,7 @@ const SitewaiseLog = () => {
                               }
                             >
                               <CTableDataCell>{index + 1}</CTableDataCell>
-                              <CTableDataCell><RobotNoLink robot={log} /></CTableDataCell>
+                              <CTableDataCell className="cursor-pointer" onClick={() => openRobotDay(log)}><RobotNoLink robot={log} disableLink /></CTableDataCell>
                               <CTableDataCell>{log.block}</CTableDataCell>
                               <CTableDataCell>
                                 {log.lora_state ? (
