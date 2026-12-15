@@ -82,10 +82,13 @@ const Logmodal = ({ _id, modalState, onClose, userInfo }) => {
   };
 
   const getTotalTime = (totaltimeinSeconds) => {
-    const hours = Math.floor(totaltimeinSeconds / 3600);
-    const minutes = Math.floor((totaltimeinSeconds % 3600) / 60);
-    const seconds = totaltimeinSeconds % 60;
-    return `${hours}h ${minutes}m ${seconds}s` || "N/A";
+    const total = Number(totaltimeinSeconds);
+    if (!Number.isFinite(total) || total <= 0) return "N/A";
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = Math.floor(total % 60);
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${hours}:${pad(minutes)}:${pad(seconds)}`;
   };
 
   return (

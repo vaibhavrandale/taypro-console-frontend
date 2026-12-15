@@ -32,7 +32,7 @@ import * as XLSX from "xlsx";
 import LoadingSpinner from "../../../components/LoadingSpinner";
 import SubscriptionExpiryCard from "../../../components/SubscriptionExpiryCard";
 import Logmodal from "../../../components/individual-robot-log/Logmodal";
-import { getCleaningPercentage } from "../../robot-position/helpers";
+import { getCleaningPercentage, percentageWithEarlyFinish } from "../../robot-position/helpers";
 
 
 // import CompletedCycles from "./CompletedCycles";
@@ -950,8 +950,8 @@ const SiteTechnicianCleaningLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
                             return (
@@ -1186,8 +1186,8 @@ const SiteTechnicianCleaningLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
                             return (
@@ -1380,8 +1380,8 @@ const SiteTechnicianCleaningLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
 

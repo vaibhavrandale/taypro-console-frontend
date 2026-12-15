@@ -31,7 +31,7 @@ import {
 import LoadingSpinner from "../../../components/LoadingSpinner";
 import Robot from "../../robot-position/Robot";
 import CleaningStatusCard from "../../robot-position/CleaningStatusCard";
-import { getCleaningPercentage } from "../../robot-position/helpers";
+import { getCleaningPercentage, percentageWithEarlyFinish } from "../../robot-position/helpers";
 
 const reducer = (state, action) => {
   switch (action.type) {
@@ -64,14 +64,15 @@ const fmtSeconds = (seconds) => {
   if (!Number.isFinite(n) || n <= 0) return "—";
   const h = Math.floor(n / 3600);
   const m = Math.floor((n % 3600) / 60);
-  const s = n % 60;
-  return `${h}h ${m}m ${s}s`;
+  const s = Math.floor(n % 60);
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${h}:${pad(m)}:${pad(s)}`;
 };
 
 const METRICS = [
-  ["forward_cleaning_time", "Forward cleaning time (s)"],
-  ["reverse_cleaning_time", "Reverse cleaning time (s)"],
-  ["total_cleaning_time", "Total cleaning time (s)"],
+  ["forward_cleaning_time", "Forward cleaning time"],
+  ["reverse_cleaning_time", "Reverse cleaning time"],
+  ["total_cleaning_time", "Total cleaning time"],
   ["battery_before_cleaning", "Battery before (%)"],
   ["battery_at_reverse_station", "Battery at reverse station (%)"],
   ["battery_after_cleaning", "Battery after (%)"],
@@ -128,7 +129,10 @@ const RobotDayCleaning = () => {
     ? tracking.track_details[tracking.track_details.length - 1].point
     : 0;
   const percentage = started
-    ? getCleaningPercentage(lastPoint, tracking).percentage
+    ? percentageWithEarlyFinish(
+        getCleaningPercentage(lastPoint, tracking).percentage,
+        data,
+      )
     : null;
   const battery = data?.battery || [];
   const windowStart = data?.cleaning_window?.start
@@ -138,22 +142,44 @@ const RobotDayCleaning = () => {
     ? new Date(data.cleaning_window.finish).getTime()
     : null;
 
+  const status = !started
+    ? "Not started"
+    : cleaning?.finish
+      ? "Completed"
+      : cleaning?.battery_dead
+        ? "Battery dead"
+        : cleaning?.cleaning_cancelled
+          ? "Cancelled"
+          : "In progress";
+
+  const Stat = ({ label, value, hint }) => (
+    <CCol md={3} sm={6} className="mb-3">
+      <CCard className="h-100 border-0 shadow-sm">
+        <CCardBody className="py-3">
+          <div className="text-medium-emphasis small">{label}</div>
+          <div className="fs-5 fw-semibold">{value}</div>
+          {hint ? <div className="small text-medium-emphasis mt-1">{hint}</div> : null}
+        </CCardBody>
+      </CCard>
+    </CCol>
+  );
+
   return (
-    <div className="p-2">
-      <CButton color="secondary" size="sm" className="mb-3" onClick={() => navigate(-1)}>
-        Back
+    <div className="p-3">
+      <CButton color="secondary" variant="outline" size="sm" className="mb-3" onClick={() => navigate(-1)}>
+        Back to log
       </CButton>
 
-      <h5>
-        {decodeURIComponent(robot_no)}{" "}
-        <CBadge color="warning">{site_id}</CBadge>{" "}
-        <small className="text-medium-emphasis">{date}</small>
-        {data?.finished_early && (
-          <CBadge color="warning" className="ms-2">
-            Finished early
-          </CBadge>
-        )}
-      </h5>
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <h4 className="mb-0">{decodeURIComponent(robot_no)}</h4>
+        <CBadge color="dark">{site_id}</CBadge>
+        {data?.robot?.block ? <CBadge color="info">{data.robot.block}</CBadge> : null}
+        <CBadge color="secondary">{date}</CBadge>
+        <CBadge color={status === "Completed" ? "success" : status === "Not started" ? "secondary" : "warning"}>
+          {status}
+        </CBadge>
+        {data?.finished_early ? <CBadge color="warning">Finished early</CBadge> : null}
+      </div>
 
       {loading ? (
         <LoadingSpinner />
@@ -161,6 +187,55 @@ const RobotDayCleaning = () => {
         <CAlert color="danger">{error}</CAlert>
       ) : (
         <>
+          <CRow>
+            <Stat
+              label="This cleaning (metric)"
+              value={fmtSeconds(data.actual_cleaning_seconds)}
+              hint="total_cleaning_time on this tracking log"
+            />
+            <Stat
+              label="Max successful cleaning"
+              value={fmtSeconds(data.max_cleaning_seconds)}
+              hint={
+                data.successful_finish_count
+                  ? `Longest of ${data.successful_finish_count} finished runs in robot tracking`
+                  : "No successful finish with a metric time yet"
+              }
+            />
+            <Stat
+              label="Start to finish"
+              value={started ? fmtSeconds(data.wall_cleaning_seconds) : "—"}
+              hint="From start uplink to finish uplink"
+            />
+            <Stat
+              label="Cleaning percentage"
+              value={started ? `${percentage}%` : "—"}
+              hint={started ? `Row ${tracking.row_length || "—"} m` : "Cleaning did not start"}
+            />
+            <Stat label="Started at" value={started ? fmt(cleaning.startAt) : "—"} />
+            <Stat
+              label="Reverse station (point 30)"
+              value={started ? fmt(data.reverse_station_at) : "—"}
+            />
+            <Stat label="Finished at" value={started ? fmt(cleaning.finishAt) : "—"} />
+            <Stat
+              label="Battery before / after"
+              value={
+                started
+                  ? `${cleaning.battery_before_cleaning ?? "—"}% → ${cleaning.battery_after_cleaning ?? "—"}%`
+                  : "—"
+              }
+            />
+          </CRow>
+
+          {data.finished_early ? (
+            <CAlert color="warning">
+              This finish is {fmtSeconds(data.actual_cleaning_seconds)}. That robot&apos;s
+              longest successful cleaning in robot tracking is{" "}
+              {fmtSeconds(data.max_cleaning_seconds)}.
+            </CAlert>
+          ) : null}
+
           <CCard className="mb-3">
             <CCardHeader>Timer commands and user commands</CCardHeader>
             <CCardBody>
@@ -232,19 +307,6 @@ const RobotDayCleaning = () => {
               <CCard className="mb-3">
                 <CCardHeader>Solar row and cleaning status</CCardHeader>
                 <CCardBody>
-                  <p className="mb-2">
-                    <strong>Progress:</strong> {percentage}% &nbsp;|&nbsp;
-                    <strong>Start:</strong> {fmt(cleaning.startAt)} &nbsp;|&nbsp;
-                    <strong>Reverse station (point 30):</strong>{" "}
-                    {fmt(data.reverse_station_at)} &nbsp;|&nbsp;
-                    <strong>Finish:</strong> {fmt(cleaning.finishAt)}
-                  </p>
-                  <p className="mb-2">
-                    <strong>Actual:</strong> {fmtSeconds(data.actual_cleaning_seconds)}{" "}
-                    &nbsp;|&nbsp;
-                    <strong>Max cleaning time:</strong>{" "}
-                    {fmtSeconds(data.max_cleaning_seconds)}
-                  </p>
                   <div className="overflow-auto mb-3">
                     <Robot
                       robot={tracking}
@@ -260,21 +322,28 @@ const RobotDayCleaning = () => {
               <CCard className="mb-3">
                 <CCardHeader>Cleaning metrics</CCardHeader>
                 <CCardBody>
-                  <CTable small bordered>
-                    <CTableBody>
-                      {METRICS.map(([key, label]) => (
-                        <CTableRow key={key}>
-                          <CTableHeaderCell>{label}</CTableHeaderCell>
-                          <CTableDataCell>
-                            {cleaning?.[key] ?? "—"}
-                          </CTableDataCell>
-                          <CTableDataCell>
-                            {fmt(cleaning?.[`${key}_received_at`] || cleaning?.[`${key}_recievet_at`])}
-                          </CTableDataCell>
-                        </CTableRow>
-                      ))}
-                    </CTableBody>
-                  </CTable>
+                  <CRow>
+                    {METRICS.map(([key, label]) => {
+                      const raw = cleaning?.[key];
+                      const isTime = key.endsWith("_cleaning_time");
+                      const received =
+                        cleaning?.[`${key}_received_at`] ||
+                        cleaning?.[`${key}_recievet_at`];
+                      return (
+                        <CCol md={4} sm={6} key={key} className="mb-3">
+                          <div className="text-medium-emphasis small">{label}</div>
+                          <div className="fw-semibold">
+                            {raw == null || raw === ""
+                              ? "—"
+                              : isTime
+                                ? fmtSeconds(raw)
+                                : raw}
+                          </div>
+                          <div className="small text-medium-emphasis">{fmt(received)}</div>
+                        </CCol>
+                      );
+                    })}
+                  </CRow>
                 </CCardBody>
               </CCard>
             </>
