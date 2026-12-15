@@ -32,7 +32,7 @@ import * as XLSX from "xlsx";
 import LoadingSpinner from "../../../components/LoadingSpinner";
 import SubscriptionExpiryCard from "../../../components/SubscriptionExpiryCard";
 import Logmodal from "../../../components/individual-robot-log/Logmodal";
-import { getCleaningPercentage } from "../../robot-position/helpers";
+import { getCleaningPercentage, percentageWithEarlyFinish } from "../../robot-position/helpers";
 import { modulesCleanedByRobot } from "./modulesCleaned.mjs";
 
 
@@ -712,10 +712,13 @@ const SitewaiseLog = () => {
   };
 
   const getTotalTime = (totaltimeinSeconds) => {
-    const hours = Math.floor(totaltimeinSeconds / 3600);
-    const minutes = Math.floor((totaltimeinSeconds % 3600) / 60);
-    const seconds = totaltimeinSeconds % 60;
-    return `${hours}h ${minutes}m ${seconds}s` || "N/A";
+    const total = Number(totaltimeinSeconds);
+    if (!Number.isFinite(total) || total <= 0) return "N/A";
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = Math.floor(total % 60);
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${hours}:${pad(minutes)}:${pad(seconds)}`;
   };
 
   // Estimated one-way clean: row length (m) at 12 m/min
@@ -1070,7 +1073,7 @@ const SitewaiseLog = () => {
                             Duration (Minutes -From Finished At Uplink)
                           </CTableHeaderCell>
                           <CTableHeaderCell style={{ minWidth: "190px" }}>
-                            Total Time (Minutes -From Metric Data)
+                            Total Time (h:mm:ss from metric)
                           </CTableHeaderCell>
                           <CTableHeaderCell style={{ minWidth: "150px" }}>
                             Battery Start (%)
@@ -1089,8 +1092,8 @@ const SitewaiseLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
                             return (
@@ -1356,8 +1359,8 @@ const SitewaiseLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
                             return (
@@ -1558,8 +1561,8 @@ const SitewaiseLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
 

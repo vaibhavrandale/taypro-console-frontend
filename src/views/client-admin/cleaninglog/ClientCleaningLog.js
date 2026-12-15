@@ -32,6 +32,7 @@ import * as XLSX from "xlsx";
 import LoadingSpinner from "../../../components/LoadingSpinner";
 import SubscriptionExpiryCard from "../../../components/SubscriptionExpiryCard";
 import Logmodal from "../../../components/individual-robot-log/Logmodal";
+import { percentageWithEarlyFinish } from "../../robot-position/helpers";
 import { modulesCleanedByRobot } from "../../master-admin/all-site-cleaninglog/modulesCleaned.mjs";
 
 
@@ -279,7 +280,10 @@ const ClientCleaningLog = () => {
           ? log.track_details[log.track_details.length - 1].point
           : 0;
 
-        const { percentage } = getCleaningPercentage(lastPoint, log);
+        const percentage = percentageWithEarlyFinish(
+          getCleaningPercentage(lastPoint, log).percentage,
+          log,
+        );
         mergedData.push([
           index + 1,
           log.robot_no || "N/A",
@@ -331,7 +335,10 @@ const ClientCleaningLog = () => {
           ? log.track_details[log.track_details.length - 1].point
           : 0;
 
-        const { percentage } = getCleaningPercentage(lastPoint, log);
+        const percentage = percentageWithEarlyFinish(
+          getCleaningPercentage(lastPoint, log).percentage,
+          log,
+        );
         mergedData.push([
           index + 1,
           log.robot_no || "N/A",
@@ -371,7 +378,10 @@ const ClientCleaningLog = () => {
           ? log.track_details[log.track_details.length - 1].point
           : 0;
 
-        const { percentage } = getCleaningPercentage(lastPoint, log);
+        const percentage = percentageWithEarlyFinish(
+          getCleaningPercentage(lastPoint, log).percentage,
+          log,
+        );
         mergedData.push([
           index + 1,
           log.robot_no || "N/A",
@@ -1006,8 +1016,8 @@ const ClientCleaningLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
                             return (
@@ -1194,8 +1204,8 @@ const ClientCleaningLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
                             return (
@@ -1312,8 +1322,8 @@ const ClientCleaningLog = () => {
                                   .point
                               : 0;
 
-                            const { percentage } = getCleaningPercentage(
-                              lastPoint,
+                            const percentage = percentageWithEarlyFinish(
+                              getCleaningPercentage(lastPoint, log).percentage,
                               log,
                             );
 
