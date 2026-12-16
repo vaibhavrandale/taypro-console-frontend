@@ -820,7 +820,7 @@ const SiteTechnicianCleaningLog = () => {
                                       : ""
                                 }
                               >
-                                <RobotNoLink robot={log} disableLink />
+                                <RobotNoLink robot={log} />
                                   {log.finished_early ? (
                                     <CBadge color="warning" className="ms-1">
                                       Early
@@ -956,17 +956,20 @@ const SiteTechnicianCleaningLog = () => {
                             );
                             return (
                               <CTableRow key={index}>
-                                <CTableDataCell>{index + 1}</CTableDataCell>
                                 <CTableDataCell
-                                  className="cursor-pointer"
+                                  className="robot-no-link"
                                   onClick={() => openRobotDay(log)}
+                                >
+                                  {index + 1}
+                                </CTableDataCell>
+                                <CTableDataCell
                                   color={
                                     successRobotCount[log.robot_no] > 1
                                       ? "success"
                                       : ""
                                   }
                                 >
-                                  <RobotNoLink robot={log} disableLink />
+                                  <RobotNoLink robot={log} />
                                   {log.finished_early ? (
                                     <CBadge color="warning" className="ms-1">
                                       Early
@@ -1120,7 +1123,7 @@ const SiteTechnicianCleaningLog = () => {
                                     : ""
                                 }
                               >
-                                <RobotNoLink robot={log} disableLink />
+                                <RobotNoLink robot={log} />
                                   {log.finished_early ? (
                                     <CBadge color="warning" className="ms-1">
                                       Early
@@ -1190,17 +1193,20 @@ const SiteTechnicianCleaningLog = () => {
                             );
                             return (
                               <CTableRow key={index}>
-                                <CTableDataCell>{index + 1}</CTableDataCell>
                                 <CTableDataCell
-                                  className="cursor-pointer"
+                                  className="robot-no-link"
                                   onClick={() => openRobotDay(log)}
+                                >
+                                  {index + 1}
+                                </CTableDataCell>
+                                <CTableDataCell
                                   color={
                                     inProgressRobotCount[log.robot_no] > 1
                                       ? "warning"
                                       : ""
                                   }
                                 >
-                                  <RobotNoLink robot={log} disableLink />
+                                  <RobotNoLink robot={log} />
                                   {log.finished_early ? (
                                     <CBadge color="warning" className="ms-1">
                                       Early
@@ -1304,7 +1310,7 @@ const SiteTechnicianCleaningLog = () => {
                                     : ""
                                 }
                               >
-                                <RobotNoLink robot={log} disableLink />
+                                <RobotNoLink robot={log} />
                                   {log.finished_early ? (
                                     <CBadge color="warning" className="ms-1">
                                       Early
@@ -1385,17 +1391,20 @@ const SiteTechnicianCleaningLog = () => {
 
                             return (
                               <CTableRow key={index}>
-                                <CTableDataCell>{index + 1}</CTableDataCell>
                                 <CTableDataCell
-                                  className="cursor-pointer"
+                                  className="robot-no-link"
                                   onClick={() => openRobotDay(log)}
+                                >
+                                  {index + 1}
+                                </CTableDataCell>
+                                <CTableDataCell
                                   color={
                                     failureRobotCount[log.robot_no] > 1
                                       ? "danger"
                                       : ""
                                   }
                                 >
-                                  <RobotNoLink robot={log} disableLink />
+                                  <RobotNoLink robot={log} />
                                   {log.finished_early ? (
                                     <CBadge color="warning" className="ms-1">
                                       Early
@@ -1502,8 +1511,8 @@ const SiteTechnicianCleaningLog = () => {
                         {filteredOffline?.length > 0 ? (
                           filteredOffline.map((log, index) => (
                             <CTableRow key={index}>
-                              <CTableDataCell>{index + 1}</CTableDataCell>
-                              <CTableDataCell className="cursor-pointer" onClick={() => openRobotDay(log)}><RobotNoLink robot={log} disableLink /></CTableDataCell>
+                              <CTableDataCell className="robot-no-link" onClick={() => openRobotDay(log)}>{index + 1}</CTableDataCell>
+                              <CTableDataCell><RobotNoLink robot={log} /></CTableDataCell>
                               <CTableDataCell>{log.block}</CTableDataCell>
                               <CTableDataCell>
                                 {log.createdAt &&
@@ -1595,8 +1604,8 @@ const SiteTechnicianCleaningLog = () => {
                                   : ""
                               }
                             >
-                              <CTableDataCell>{index + 1}</CTableDataCell>
-                              <CTableDataCell className="cursor-pointer" onClick={() => openRobotDay(log)}><RobotNoLink robot={log} disableLink /></CTableDataCell>
+                              <CTableDataCell className="robot-no-link" onClick={() => openRobotDay(log)}>{index + 1}</CTableDataCell>
+                              <CTableDataCell><RobotNoLink robot={log} /></CTableDataCell>
                               <CTableDataCell>{log.block}</CTableDataCell>
                               <CTableDataCell>
                                 {log.lora_state ? (
