@@ -111,6 +111,7 @@ export default function Weather({
         onClick={openForecast}
         style={{
           width: "100%",
+          height: "100%",
           textAlign: "left",
           cursor: "pointer",
           color: "#e2e8f0",
@@ -127,8 +128,8 @@ export default function Weather({
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "88px 1fr auto",
-                gap: 10,
+                gridTemplateColumns: "72px minmax(0, 1fr) auto",
+                gap: 8,
                 alignItems: "stretch",
               }}
             >
@@ -147,22 +148,31 @@ export default function Weather({
                   <img
                     src={logo}
                     alt=""
-                    style={{ maxWidth: "80%", maxHeight: 52, objectFit: "contain" }}
+                    style={{ maxWidth: "80%", maxHeight: 48, objectFit: "contain" }}
                   />
                 ) : (
-                  <span style={{ fontSize: 12, opacity: 0.6 }}>Logo</span>
+                  <span style={{ fontSize: 11, opacity: 0.6 }}>Logo</span>
                 )}
               </div>
               <div
                 style={{
                   display: "grid",
                   gridTemplateColumns: "1fr 1fr",
-                  alignContent: "center",
+                  gridTemplateRows: "1fr 1fr",
+                  border: "1px solid #2a3a60",
+                  borderRadius: 6,
+                  overflow: "hidden",
                 }}
               >
-                <div style={cell}>Humidity {fmt(weatherData.humidity, "%")}</div>
-                <div style={cell}>Cloudiness {fmt(weatherData.cloudiness, "%")}</div>
-                <div style={cell}>Wind {fmt(weatherData.wind_speed, " m/s")}</div>
+                <div style={{ ...cell, borderLeft: "none", borderBottom: "1px solid #2a3a60" }}>
+                  Humidity {fmt(weatherData.humidity, "%")}
+                </div>
+                <div style={{ ...cell, borderBottom: "1px solid #2a3a60" }}>
+                  Cloudiness {fmt(weatherData.cloudiness, "%")}
+                </div>
+                <div style={{ ...cell, borderLeft: "none" }}>
+                  Wind {fmt(weatherData.wind_speed, " m/s")}
+                </div>
                 <div style={cell}>Temp {fmt(weatherData.temperature, "°C")}</div>
               </div>
               <div

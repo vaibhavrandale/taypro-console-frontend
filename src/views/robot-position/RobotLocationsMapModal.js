@@ -606,12 +606,17 @@ export default function RobotLocationsMapModal({ visible, onClose, site_id }) {
                       : r[key],
                   );
                   if (!at) return null;
+                  const last = String(r.robot_no || "").replace(/\D/g, "").slice(-3);
                   const text =
                     key === "location"
                       ? String(r.robot_no || "Robot")
                           .replace(/&/g, "&amp;")
                           .replace(/</g, "&lt;")
-                      : label;
+                      : key === "reversing"
+                        ? last
+                          ? `R-${last.padStart(3, "0")}`
+                          : "R"
+                        : label;
                   return (
                     <Marker
                       key={`${r._id}-${key}`}
