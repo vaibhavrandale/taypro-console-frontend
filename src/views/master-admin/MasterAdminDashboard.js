@@ -93,13 +93,6 @@ const greeting = () => {
   return h < 12 ? "Good Morning" : h < 18 ? "Good Afternoon" : "Good Evening";
 };
 
-const wxIcon = (desc = "", rain = false) => {
-  if (rain || desc.includes("rain")) return "🌧";
-  if (desc.includes("cloud")) return "⛅";
-  if (desc.includes("fog")) return "🌫";
-  return "☀️";
-};
-
 /* ══════════════════════════════════════════════
    GLOBAL CSS
 ══════════════════════════════════════════════ */
@@ -874,51 +867,15 @@ export default function MasterAdminDashboard() {
                   </div>
                 </KpiCard>
 
-                <KpiCard
-                  label="Weather"
-                  icon={wxIcon(weatherData?.description, weatherData?.is_rain)}
-                  delay={240}
-                >
-                  <div style={{ marginTop: 6 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        gap: 4,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 34,
-                          fontWeight: 700,
-                          // fontFamily: T.mono,
-                          color: T.text,
-                          lineHeight: 1,
-                        }}
-                      >
-                        {weatherData?.temperature ?? "—"}
-                      </span>
-                      <span style={{ fontSize: 17, color: T.textMid }}>°C</span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: T.textMid,
-                        marginTop: 4,
-                        textTransform: "capitalize",
-                      }}
-                    >
-                      {weatherData?.description || "—"}
-                    </div>
-                    {weatherData?.feelsLike && (
-                      <div
-                        style={{ fontSize: 11, color: T.textDim, marginTop: 2 }}
-                      >
-                        Feels like {weatherData?.feelsLike}°C
-                      </div>
-                    )}
-                  </div>
-                </KpiCard>
+                <div style={{ gridColumn: "span 2", minWidth: 0 }}>
+                  <Weather
+                    siteDetailsError={siteDetailsError}
+                    weatherData={weatherData}
+                    siteName={weatherData?.siteName}
+                    logo={siteDetails.logo}
+                    siteId={site_id}
+                  />
+                </div>
               </>
             )}
           </section>
@@ -969,18 +926,6 @@ export default function MasterAdminDashboard() {
                   radiusKm={1} // optional, defaults to 2
                 />
               </Card>
-            )}
-
-            {loadingSiteDetails ? (
-              <CardSkeleton height={416} />
-            ) : (
-              <Weather
-                siteDetailsError={siteDetailsError}
-                weatherData={weatherData}
-                siteName={weatherData?.siteName}
-                logo={siteDetails.logo}
-                siteId={site_id}
-              />
             )}
           </section>
 

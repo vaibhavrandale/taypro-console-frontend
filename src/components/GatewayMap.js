@@ -64,6 +64,12 @@ const CLR = {
   link: "rgba(255,255,255,0.35)",
 };
 
+/** R-090: reverse station, last three digits of the robot number. */
+const reverseTag = (robotNo) => {
+  const last = String(robotNo || "").replace(/\D/g, "").slice(-3);
+  return last ? `R-${last.padStart(3, "0")}` : "R";
+};
+
 const finitePoint = (point) => {
   const lat = Number(point?.latitude);
   const lng = Number(point?.longitude);
@@ -592,7 +598,7 @@ export default function GatewayMap({
       [
         [robot.location, robotColor, robotNoLabel, false, true],
         [centerOnRow(robot.location, robot.center, robot.reversing), "#e11d48", "Centre", false, false],
-        [robot.reversing, "#2563eb", "Reverse", true, false],
+        [robot.reversing, "#2563eb", reverseTag(robotNo), true, false],
       ].forEach(([point, color, label, star, clickable]) => {
         const at = finitePoint(point);
         if (!at) return;
