@@ -8,17 +8,77 @@ import {
 import React, { useState } from "react";
 import axios from "axios";
 
-const weatherEmoji = (item) => {
+const weatherKind = (item) => {
   const desc = (item?.description || "").toLowerCase();
-  if (item?.is_rain || desc.includes("rain") || desc.includes("drizzle"))
-    return "🌧️";
-  if (desc.includes("thunder")) return "⛈️";
-  if (desc.includes("snow")) return "❄️";
-  if (desc.includes("fog") || desc.includes("mist") || desc.includes("haze"))
-    return "🌫️";
-  if ((item?.cloudiness ?? 0) > 60 || desc.includes("cloud")) return "☁️";
-  if (desc.includes("clear") || desc.includes("sun")) return "☀️";
-  return "🌤️";
+  if (item?.is_rain || /rain|drizzle|thunder|snow/.test(desc)) return "Rainy";
+  if ((item?.cloudiness ?? 0) > 40 || /cloud|overcast|fog|mist|haze/.test(desc))
+    return "Cloudy";
+  return "Sunny";
+};
+
+const isDaytime = (item) => {
+  const at = new Date(item?.time || Date.now()).getTime();
+  if (item?.sunrise && item?.sunset) {
+    const up = new Date(item.sunrise).getTime();
+    const down = new Date(item.sunset).getTime();
+    if (Number.isFinite(up) && Number.isFinite(down) && down > up) {
+      return at >= up && at < down;
+    }
+  }
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      hourCycle: "h23",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(item?.time || Date.now())),
+  );
+  return hour >= 6 && hour < 18;
+};
+
+const MOOD = {
+  "Day-Sunny": {
+    bg: "linear-gradient(135deg, #4a3410 0%, #1a2744 72%)",
+    badge: "#f5c542",
+    fg: "#1a1404",
+  },
+  "Day-Cloudy": {
+    bg: "linear-gradient(135deg, #2c3a4e 0%, #152033 100%)",
+    badge: "#cbd5e1",
+    fg: "#0f172a",
+  },
+  "Day-Rainy": {
+    bg: "linear-gradient(135deg, #0e3358 0%, #102033 100%)",
+    badge: "#7dd3fc",
+    fg: "#042033",
+  },
+  "Night-Sunny": {
+    bg: "linear-gradient(135deg, #241848 0%, #0d1028 100%)",
+    badge: "#c4b5fd",
+    fg: "#1e1033",
+  },
+  "Night-Cloudy": {
+    bg: "linear-gradient(135deg, #243044 0%, #10141c 100%)",
+    badge: "#94a3b8",
+    fg: "#0f172a",
+  },
+  "Night-Rainy": {
+    bg: "linear-gradient(135deg, #0c2744 0%, #070d18 100%)",
+    badge: "#60a5fa",
+    fg: "#041422",
+  },
+};
+
+const weatherMood = (item) => {
+  const period = isDaytime(item) ? "Day" : "Night";
+  const kind = weatherKind(item);
+  return { period, kind, ...(MOOD[`${period}-${kind}`] || MOOD["Day-Cloudy"]) };
+};
+
+const weatherEmoji = (item) => {
+  const kind = weatherKind(item);
+  if (kind === "Rainy") return "🌧️";
+  if (kind === "Cloudy") return "☁️";
+  return isDaytime(item) ? "☀️" : "🌙";
 };
 
 const hourLabel = (time) => {
@@ -97,15 +157,25 @@ export default function Weather({
     timeZone: "Asia/Kolkata",
   });
 
-  const cell = {
-    padding: "4px 8px",
-    fontSize: 13,
-    color: "#e2e8f0",
-    borderLeft: "1px solid rgba(255,255,255,0.12)",
-  };
+  const mood = weatherMood(weatherData);
+  const readings = [
+    ["Humidity", fmt(weatherData.humidity, "%")],
+    ["Cloudiness", fmt(weatherData.cloudiness, "%")],
+    ["Wind", fmt(weatherData.wind_speed, " m/s")],
+    ["Temp", fmt(weatherData.temperature, "°C")],
+  ];
 
   return (
     <>
+      <style>{`
+        .wx-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+        .wx-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+        .wx-when { min-width: 0; text-align: right; }
+        @media (max-width: 900px) {
+          .wx-row { grid-template-columns: 56px minmax(0, 1fr); }
+          .wx-when { grid-column: 1 / -1; text-align: center; }
+        }
+      `}</style>
       <button
         type="button"
         onClick={openForecast}
@@ -115,8 +185,8 @@ export default function Weather({
           textAlign: "left",
           cursor: "pointer",
           color: "#e2e8f0",
-          background: "#101936",
-          border: "1px solid #2a3a60",
+          background: mood.bg,
+          border: "none",
           borderRadius: 10,
           padding: 10,
         }}
@@ -125,81 +195,58 @@ export default function Weather({
           <CBadge color="warning">{siteDetailsError}</CBadge>
         ) : (
           <>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "72px minmax(0, 1fr) auto",
-                gap: 8,
-                alignItems: "stretch",
-              }}
-            >
+            <div className="wx-row">
               <div
                 style={{
-                  border: "1px solid #2a3a60",
-                  borderRadius: 6,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  minHeight: 64,
-                  background: "#0d152c",
+                  minHeight: 56,
                 }}
               >
                 {logo ? (
                   <img
                     src={logo}
                     alt=""
-                    style={{ maxWidth: "80%", maxHeight: 48, objectFit: "contain" }}
+                    style={{ maxWidth: "100%", maxHeight: 48, objectFit: "contain" }}
                   />
                 ) : (
                   <span style={{ fontSize: 11, opacity: 0.6 }}>Logo</span>
                 )}
               </div>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gridTemplateRows: "1fr 1fr",
-                  border: "1px solid #2a3a60",
-                  borderRadius: 6,
-                  overflow: "hidden",
-                }}
-              >
-                <div style={{ ...cell, borderLeft: "none", borderBottom: "1px solid #2a3a60" }}>
-                  Humidity {fmt(weatherData.humidity, "%")}
-                </div>
-                <div style={{ ...cell, borderBottom: "1px solid #2a3a60" }}>
-                  Cloudiness {fmt(weatherData.cloudiness, "%")}
-                </div>
-                <div style={{ ...cell, borderLeft: "none" }}>
-                  Wind {fmt(weatherData.wind_speed, " m/s")}
-                </div>
-                <div style={cell}>Temp {fmt(weatherData.temperature, "°C")}</div>
+              <div className="wx-metrics">
+                {readings.map(([label, value]) => (
+                  <div key={label} style={{ textAlign: "center" }}>
+                    <div style={{ fontSize: 11, opacity: 0.7 }}>{label}</div>
+                    <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2 }}>{value}</div>
+                  </div>
+                ))}
               </div>
-              <div
-                style={{
-                  border: "1px solid #2a3a60",
-                  borderRadius: 6,
-                  padding: "8px 12px",
-                  minWidth: 140,
-                  textAlign: "right",
-                }}
-              >
-                <div style={{ fontWeight: 700, textTransform: "capitalize" }}>
-                  {weatherData.description || "—"}
+              <div className="wx-when">
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    background: mood.badge,
+                    color: mood.fg,
+                    borderRadius: 999,
+                    padding: "5px 12px",
+                    fontWeight: 700,
+                    fontSize: 13,
+                    lineHeight: 1.2,
+                  }}
+                >
+                  <span aria-hidden="true">{weatherEmoji(weatherData)}</span>
+                  {mood.period} · {mood.kind}
+                </span>
+                <div style={{ fontSize: 12, marginTop: 6, opacity: 0.85 }}>
+                  {istDate(weatherData.time)}
                 </div>
-                <div style={{ fontSize: 13, marginTop: 4 }}>{istDate(weatherData.time)}</div>
-                <div style={{ fontSize: 13 }}>{hourLabel(weatherData.time)}</div>
+                <div style={{ fontSize: 12, opacity: 0.85 }}>{hourLabel(weatherData.time)}</div>
               </div>
             </div>
-            <div
-              style={{
-                marginTop: 8,
-                paddingTop: 6,
-                borderTop: "1px solid #2a3a60",
-                fontSize: 14,
-                fontWeight: 600,
-              }}
-            >
+            <div style={{ marginTop: 8, fontSize: 14, fontWeight: 600 }}>
               {place || "Site"}
             </div>
           </>
