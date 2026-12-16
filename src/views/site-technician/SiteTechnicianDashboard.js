@@ -82,6 +82,16 @@ body, #root {
   -webkit-font-smoothing: antialiased;
 }
 
+.kpi-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, 0.62fr) minmax(0, 1.5fr);
+  gap: 11px;
+  margin-bottom: 14px;
+}
+.kpi-strip > * { min-width: 0; }
+@media (max-width: 900px) {
+  .kpi-strip { grid-template-columns: 1fr; }
+}
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -753,15 +763,7 @@ export default function SiteTechnicianDashboard() {
           }}
         >
           {/* KPI STRIP */}
-          <section
-            style={{
-              display: "grid",
-              // gridTemplateColumns: "repeat(4, 1fr)",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: 11,
-              marginBottom: 14,
-            }}
-          >
+          <section className="kpi-strip">
             {isLoading ? (
               Array(4)
                 .fill(0)
@@ -968,15 +970,13 @@ export default function SiteTechnicianDashboard() {
                   </div>
                 </KpiCard>
 
-                <div style={{ gridColumn: "span 2", minWidth: 0 }}>
-                  <Weather
+                <Weather
                     siteDetailsError={siteDetailsError}
                     weatherData={weatherData}
                     siteName={weatherData?.siteName}
                     logo={siteDetails.logo}
                     siteId={site_id}
                   />
-                </div>
               </>
             )}
           </section>
@@ -1470,8 +1470,10 @@ function KpiCard({ label, icon, children, delay = 0, accent = T.cyan, right }) {
       <div
         style={{
           display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between", // ✅ key
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 6,
           marginBottom: 6,
         }}
       >
@@ -1490,7 +1492,9 @@ function KpiCard({ label, icon, children, delay = 0, accent = T.cyan, right }) {
           {label}
         </div>
 
-        {right}
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4, minWidth: 0 }}>
+          {right}
+        </div>
       </div>
 
       {children}
