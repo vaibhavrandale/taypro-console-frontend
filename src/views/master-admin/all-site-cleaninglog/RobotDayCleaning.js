@@ -1,5 +1,5 @@
 import React, { useEffect, useReducer } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import axios from "axios";
 import {
@@ -142,6 +142,12 @@ const RobotDayCleaning = () => {
     ? new Date(data.cleaning_window.finish).getTime()
     : null;
 
+  const updateId = tracking?._id || searchParams.get("log");
+  const canUpdate =
+    userInfo?.role === "Master Admin" &&
+    userInfo?.email === "vishwajeet.u@taypro.in" &&
+    Boolean(updateId);
+
   const status = !started
     ? "Not started"
     : cleaning?.finish
@@ -170,15 +176,25 @@ const RobotDayCleaning = () => {
         Back to log
       </CButton>
 
-      <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h4 className="mb-0">{decodeURIComponent(robot_no)}</h4>
-        <CBadge color="dark">{site_id}</CBadge>
-        {data?.robot?.block ? <CBadge color="info">{data.robot.block}</CBadge> : null}
-        <CBadge color="secondary">{date}</CBadge>
-        <CBadge color={status === "Completed" ? "success" : status === "Not started" ? "secondary" : "warning"}>
-          {status}
-        </CBadge>
-        {data?.finished_early ? <CBadge color="warning">Finished early</CBadge> : null}
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <h4 className="mb-0">{decodeURIComponent(robot_no)}</h4>
+          <CBadge color="dark">{site_id}</CBadge>
+          {data?.robot?.block ? <CBadge color="info">{data.robot.block}</CBadge> : null}
+          <CBadge color="secondary">{date}</CBadge>
+          <CBadge color={status === "Completed" ? "success" : status === "Not started" ? "secondary" : "warning"}>
+            {status}
+          </CBadge>
+          {data?.finished_early ? <CBadge color="warning">Finished early</CBadge> : null}
+        </div>
+        {canUpdate ? (
+          <Link
+            to={`/master-admin/robots-tracker/update/${updateId}`}
+            className="btn btn-sm btn-primary"
+          >
+            Update
+          </Link>
+        ) : null}
       </div>
 
       {loading ? (
