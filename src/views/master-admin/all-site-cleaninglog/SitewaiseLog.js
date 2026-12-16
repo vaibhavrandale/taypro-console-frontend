@@ -1103,11 +1103,9 @@ const SitewaiseLog = () => {
                                   className="cursor-pointer"
                                   onClick={() => openRobotDay(log)}
                                   color={
-                                    log.finished_early
-                                      ? "warning"
-                                      : successRobotCount[log.robot_no] > 1
-                                        ? "success"
-                                        : ""
+                                    successRobotCount[log.robot_no] > 1
+                                      ? "success"
+                                      : ""
                                   }
                                 >
                                   <RobotNoLink robot={log} disableLink />

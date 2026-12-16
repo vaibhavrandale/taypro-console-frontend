@@ -1042,7 +1042,6 @@ const ClientCleaningLog = () => {
                                 <CTableDataCell
                                   className="cursor-pointer"
                                   onClick={() => openRobotDay(log)}
-                                  color={log.finished_early ? "warning" : ""}
                                 >
                                   <RobotNoLink robot={log} disableLink />
                                   {log.finished_early ? (
