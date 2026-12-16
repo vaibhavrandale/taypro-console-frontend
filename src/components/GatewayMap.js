@@ -71,11 +71,6 @@ const finitePoint = (point) => {
   return [lat, lng];
 };
 
-const rowLatLngs = (robot) =>
-  [robot.location, centerOnRow(robot.location, robot.center, robot.reversing), robot.reversing]
-    .map(finitePoint)
-    .filter(Boolean);
-
 const robotLatLng = (robot) => {
   const dock = finitePoint(robot.location);
   if (!isCleaningMove(robot.track_point, robot)) return dock;
@@ -148,7 +143,6 @@ function robotPopupHtml(robot, info) {
           <span style="color:${info.gwColor}">${esc(info.gwName)}</span><br/>
           <span style="color:#8899bb">Distance From Gateway:</span>
           <span style="color:${info.robotColor}">${esc(info.distance)} km</span><br/>
-          <span style="color:#8899bb">Track point:</span> ${esc(robot.track_point)}<br/>
           <span style="color:#8899bb">Open in map: </span>
           <a href="https://www.google.com/maps?q=${info.lat},${info.lng}" target="blank">View</a>
         </div>`;
@@ -157,17 +151,45 @@ function robotPopupHtml(robot, info) {
 /** One short dash. The keyframe offset is this period, so the light crawls instead of racing. */
 const LINK_DASH = "8 64";
 
-function paintLink(link, robot) {
-  if (!link) return;
-  const moving = cleaningTone(robot) === "progress";
-  link.setStyle({
-    color: CLEANING_COLOR[cleaningTone(robot)],
-    weight: moving ? 2 : 1.5,
-    opacity: 0.9,
-    dashArray: moving ? LINK_DASH : "4 8",
+function dropLink(layers, entry) {
+  if (!entry?.link) return;
+  try {
+    entry.link.remove();
+  } catch (_) {}
+  const index = layers.indexOf(entry.link);
+  if (index >= 0) layers.splice(index, 1);
+  entry.link = null;
+}
+
+/** Yellow gateway line only after a live cleaning uplink, so a full site does not draw one per robot. */
+function syncUplinkLink(L, map, layers, marks, entry, at, robot) {
+  const live = isCleaningMove(robot.track_point, robot) && !robot.cleaning_failed;
+  if (!live || !entry.gatewayAt || !L || !map) {
+    dropLink(layers, entry);
+    return;
+  }
+  if (!entry.link) {
+    entry.link = L.polyline([at, entry.gatewayAt], {
+      color: CLEANING_COLOR.progress,
+      weight: 2,
+      opacity: 0.9,
+      dashArray: LINK_DASH,
+      interactive: false,
+    }).addTo(map);
+    layers.push(entry.link);
+  } else {
+    entry.link.setLatLngs([at, entry.gatewayAt]);
+    entry.link.setStyle({
+      color: CLEANING_COLOR.progress,
+      weight: 2,
+      opacity: 0.9,
+      dashArray: LINK_DASH,
+    });
+  }
+  marks.forEach((other) => {
+    const el = other.link?.getElement?.();
+    if (el) el.classList.toggle("robot-link-signal", other === entry);
   });
-  const el = link.getElement?.();
-  if (el) el.classList.toggle("robot-link-signal", moving);
 }
 
 function markerPhase(robot) {
@@ -329,18 +351,16 @@ export default function GatewayMap({
         if (!at) return;
         entry.marker.setLatLng(at);
         const phase = markerPhase(robot);
-        if (entry.phase !== phase) {
+        const stuck = Boolean(robot.cleaning_failed);
+        if (entry.phase !== phase || entry.stuck !== stuck) {
           entry.marker.setIcon(robotMarkerIcon(L, robot, { lat: at[0], zoom }));
           entry.phase = phase;
+          entry.stuck = stuck;
         }
         const tone = cleaningTone(robot);
-        if (entry.link && entry.gatewayAt) {
-          entry.link.setLatLngs([at, entry.gatewayAt]);
-          if (entry.tone !== tone) paintLink(entry.link, robot);
-        }
+        syncUplinkLink(L, map, layers.current, robotMarks.current, entry, at, robot);
         if (entry.tone !== tone) {
           const toneColor = CLEANING_COLOR[tone];
-          if (entry.rowLine) entry.rowLine.setStyle({ color: toneColor });
           entry.pins?.forEach((pin) => {
             pin.marker.setIcon(
               stationPinIcon(
@@ -554,24 +574,23 @@ export default function GatewayMap({
       if (!placed) return;
       const [lat, lng] = placed;
       const toneColor = CLEANING_COLOR[cleaningTone(robot)];
-      const row = rowLatLngs(robot);
-      let rowLine = null;
-      if (row.length > 1) {
-        rowLine = L.polyline(row, {
-          color: toneColor,
-          weight: 3,
-          opacity: 0.95,
-          interactive: false,
-        }).addTo(map);
-        layers.current.push(rowLine);
-        row.forEach((pt) => bounds.push(pt));
-      }
       const robotNo = robot.robot_no?.trim() || "Robot";
       const robotNoLabel = robotNo.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const block = robot.block || "—";
+      const lastGw = robot.last_gateway ?? null; // field absent in new API
+      const matchedGw = lastGw ? gwById[lastGw] : null;
+      const gwName = matchedGw?.name ?? lastGw ?? "Unknown";
+      const gwColor = matchedGw
+        ? matchedGw.isOnline
+          ? CLR.gwOnline
+          : CLR.gwOffline
+        : "#888";
+      const isRobotOnline = Number(robot.lora_state) === 1;
+      const robotColor = isRobotOnline ? CLR.robotOnline : CLR.robotOffline;
       const pins = [];
       let numberPin = null;
       [
-        [robot.location, "#e11d48", robotNoLabel, false, true],
+        [robot.location, robotColor, robotNoLabel, false, true],
         [centerOnRow(robot.location, robot.center, robot.reversing), "#e11d48", "Centre", false, false],
         [robot.reversing, "#2563eb", "Reverse", true, false],
       ].forEach(([point, color, label, star, clickable]) => {
@@ -585,19 +604,8 @@ export default function GatewayMap({
         layers.current.push(pin);
         pins.push({ marker: pin, label, pinColor: color, star });
         if (clickable) numberPin = pin;
+        bounds.push(at);
       });
-
-      const block = robot.block || "—";
-      const lastGw = robot.last_gateway ?? null; // field absent in new API
-      const matchedGw = lastGw ? gwById[lastGw] : null;
-      const gwName = matchedGw?.name ?? lastGw ?? "Unknown";
-      const gwColor = matchedGw
-        ? matchedGw.isOnline
-          ? CLR.gwOnline
-          : CLR.gwOffline
-        : "#888";
-      const isRobotOnline = Number(robot.lora_state) === 1;
-      const robotColor = isRobotOnline ? CLR.robotOnline : CLR.robotOffline;
       const robotIcon = robotMarkerIcon(L, robot, { lat, zoom: map.getZoom() });
 
       const robotMarker = L.marker([lat, lng], { icon: robotIcon }).addTo(map);
@@ -632,31 +640,17 @@ export default function GatewayMap({
 
       layers.current.push(robotMarker);
       bounds.push([lat, lng]);
-      let link = null;
-      let gatewayAt = null;
-      if (matchedGw && gwCoords[lastGw]) {
-        gatewayAt = gwCoords[lastGw];
-        const moving = cleaningTone(robot) === "progress";
-        link = L.polyline([[lat, lng], gatewayAt], {
-          color: toneColor,
-          weight: moving ? 2 : 1.5,
-          opacity: 0.9,
-          dashArray: moving ? LINK_DASH : "4 8",
-          className: moving ? "robot-link-signal" : "",
-          interactive: false,
-        }).addTo(map);
-        layers.current.push(link);
-      }
+      const gatewayAt = matchedGw && gwCoords[lastGw] ? gwCoords[lastGw] : null;
       robotMarks.current.set(robot.robot_no, {
         marker: robotMarker,
         robot,
         lat,
-        link,
+        link: null,
         gatewayAt,
-        rowLine,
         pins,
         tone: cleaningTone(robot),
         phase: markerPhase(robot),
+        stuck: Boolean(robot.cleaning_failed),
         popup,
         numberPin,
       });

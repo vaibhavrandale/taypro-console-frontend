@@ -564,19 +564,6 @@ export default function MasterAdminDashboard() {
   const isLoading = loadingSiteDetails;
 
   const date = new Date().toISOString().split("T")[0];
-  const getWeatherType = () => {
-    const cloudiness = weatherData && weatherData?.cloudiness;
-    const cloudy = weatherData && weatherData?.description?.includes("cloud");
-
-    const rainy = weatherData && weatherData?.is_rain;
-
-    if (rainy) return "rainy";
-    if (cloudy || cloudiness > 70) return "cloudy";
-    if (weatherData?.humidity > 60 && cloudiness > 40 && !rainy) return "foggy";
-    return "sunny";
-  };
-
-  const weatherType = getWeatherType();
   return (
     <>
       <style>{CSS}</style>
@@ -899,8 +886,7 @@ export default function MasterAdminDashboard() {
           <section
             style={{
               display: "grid",
-              // gridTemplateColumns: "1fr 1fr",
-              gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+              gridTemplateColumns: "1fr",
               gap: 13,
               marginBottom: 13,
             }}
@@ -949,10 +935,10 @@ export default function MasterAdminDashboard() {
             ) : (
               <Weather
                 siteDetailsError={siteDetailsError}
-                weatherType={weatherType} // "sunny"|"rainy"|"cloudy"|"foggy"
-                weatherData={weatherData} // full API response object
+                weatherData={weatherData}
                 siteName={weatherData?.siteName}
                 logo={siteDetails.logo}
+                siteId={site_id}
               />
             )}
           </section>

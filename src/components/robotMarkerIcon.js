@@ -8,6 +8,7 @@ import { bearingDeg, isCleaningMove, rowHeightPx } from "../utils/rowHeading";
  */
 export function robotMarkerIcon(L, robot, { lat, zoom } = {}) {
   const cleaning = isCleaningMove(robot.track_point, robot);
+  const failed = Boolean(robot?.cleaning_failed);
   const returning = isReturning(robot.track_point);
   const imgH = Math.max(1, rowHeightPx(lat, zoom));
   const imgW = imgH * 0.8;
@@ -19,7 +20,7 @@ export function robotMarkerIcon(L, robot, { lat, zoom } = {}) {
   const gearDraw = Math.max(1, gearSize * 0.72);
   const gear = cleaning
     ? `<div style="position:absolute;left:${gx}px;top:${gy}px;width:${gearSize}px;height:${gearSize}px;border-radius:50%;border:${Math.max(1, gearSize * 0.08)}px solid #ffbb3d;background:#0b1220;display:grid;place-items:center;box-sizing:border-box;">
-        <div style="animation:${spin} 1.1s linear infinite;display:grid;place-items:center;">
+        <div style="${failed ? "" : `animation:${spin} 1.1s linear infinite;`}display:grid;place-items:center;">
           <svg width="${gearDraw}" height="${gearDraw}" viewBox="0 0 24 24" fill="none" stroke="#ffbb3d" stroke-width="2.2" stroke-linecap="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.1 5.1l2.3 2.3M16.6 16.6l2.3 2.3M18.9 5.1l-2.3 2.3M7.4 16.6l-2.3 2.3"></path>
