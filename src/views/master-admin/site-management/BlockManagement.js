@@ -31,7 +31,6 @@ import LoadingSpinner from "../../../components/LoadingSpinner";
 import CIcon from "@coreui/icons-react";
 import { cilX } from "@coreui/icons";
 
-
 const reducer = (state, action) => {
   switch (action.type) {
     case "FETCH_BLOCKDATA_REQUEST":
@@ -442,6 +441,9 @@ const BlockManagement = () => {
                   <CTableHeaderCell className="text-center">
                     Firmware Version
                   </CTableHeaderCell>
+                  <CTableHeaderCell className="text-center">
+                    Last Gateway
+                  </CTableHeaderCell>
                   {/* <CTableHeaderCell className="text-center">
                     timer1
                   </CTableHeaderCell>
@@ -515,6 +517,11 @@ const BlockManagement = () => {
                       </CTableDataCell> */}
                       <CTableDataCell className="text-center">
                         {robot.last_status}
+                      </CTableDataCell>
+                      <CTableDataCell className="text-center">
+                        {robot.last_gateway || (
+                          <CBadge color="secondary">N/A</CBadge>
+                        )}
                       </CTableDataCell>
                       <CTableDataCell className="text-center">
                         {robot.last_uplink
@@ -795,7 +802,9 @@ const BlockManagement = () => {
                               color="primary"
                               size="sm"
                               disabled={sendingBlock === block.block_name}
-                              onClick={() => sendBlockMulticast(block.block_name)}
+                              onClick={() =>
+                                sendBlockMulticast(block.block_name)
+                              }
                             >
                               {sendingBlock === block.block_name
                                 ? "Sending..."
