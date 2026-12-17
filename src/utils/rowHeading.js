@@ -142,6 +142,22 @@ export function cleaningPhaseLabel(robot) {
   return "At Dock";
 }
 
+export const GATEWAY_LINK = {
+  green: "#22c55e",
+  red: "#ef4444",
+  yellow: "#f0c43a",
+};
+
+/** Steady gateway line. Null while a clean is underway. Yellow is only the 30s uplink flash. */
+export function gatewayLinkColor(robot) {
+  const online = Number(robot?.lora_state) === 1;
+  if (robot?.cleaning_failed || !online) return GATEWAY_LINK.red;
+  if (robot?.cleaning_finished) return GATEWAY_LINK.green;
+  const p = Number(robot?.track_point) || 0;
+  if (p >= 20 && p <= 40) return null;
+  return GATEWAY_LINK.green;
+}
+
 /** failed, done, progress, or idle. A failed or finished cycle is not still in progress. */
 export function cleaningTone(robot) {
   if (robot?.cleaning_failed) return "failed";
@@ -222,4 +238,16 @@ export function selfCheckRowHeading() {
   if (cleaningPhaseLabel({ cleaning_failed: true, track_point: 25 }) !== "Stuck") throw new Error("phase stuck");
   if (cleaningPhaseLabel({ cleaning_finished: true, track_point: 39 }) !== "Finished") throw new Error("phase finished");
   if (cleaningProgress({ cleaning_finished: true, track_point: 39 }) !== 100) throw new Error("progress finished");
+  const online = { lora_state: 1 };
+  if (gatewayLinkColor({ ...online, cleaning_finished: true }) !== GATEWAY_LINK.green) {
+    throw new Error("link finished");
+  }
+  if (gatewayLinkColor({ ...online, track_point: 0 }) !== GATEWAY_LINK.green) throw new Error("link idle");
+  if (gatewayLinkColor({ ...online, track_point: 25 }) !== null) throw new Error("link moving");
+  if (gatewayLinkColor({ ...online, cleaning_failed: true, track_point: 0 }) !== GATEWAY_LINK.red) {
+    throw new Error("link failed");
+  }
+  if (gatewayLinkColor({ lora_state: 0, cleaning_finished: true }) !== GATEWAY_LINK.red) {
+    throw new Error("link offline");
+  }
 }

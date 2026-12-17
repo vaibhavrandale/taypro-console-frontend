@@ -8,6 +8,8 @@ import {
   cleaningPhaseLabel,
   cleaningProgress,
   cleaningTone,
+  GATEWAY_LINK,
+  gatewayLinkColor,
   isCleaningMove,
   positionOnRow,
 } from "../utils/rowHeading";
@@ -154,8 +156,7 @@ function robotPopupHtml(robot, info) {
         </div>`;
 }
 
-/** One short dash. The keyframe offset is this period, so the light crawls instead of racing. */
-const LINK_DASH = "8 64";
+const UPLINK_LINK_MS = 30000;
 
 function dropLink(layers, entry) {
   if (!entry?.link) return;
@@ -167,35 +168,26 @@ function dropLink(layers, entry) {
   entry.link = null;
 }
 
-/** Yellow gateway line only after a live cleaning uplink, so a full site does not draw one per robot. */
-function syncUplinkLink(L, map, layers, marks, entry, at, robot) {
-  const live = isCleaningMove(robot.track_point, robot) && !robot.cleaning_failed;
-  if (!live || !entry.gatewayAt || !L || !map) {
+/** Thin solid line. Green and red stay. Yellow is passed in only for the uplink flash. */
+function paintRobotLink(L, map, layers, entry, at, color) {
+  if (!color || !at || !entry?.gatewayAt || !L || !map) {
     dropLink(layers, entry);
     return;
   }
+  const style = {
+    color,
+    weight: 1.5,
+    opacity: 0.95,
+    dashArray: null,
+    interactive: false,
+  };
   if (!entry.link) {
-    entry.link = L.polyline([at, entry.gatewayAt], {
-      color: CLEANING_COLOR.progress,
-      weight: 2,
-      opacity: 0.9,
-      dashArray: LINK_DASH,
-      interactive: false,
-    }).addTo(map);
+    entry.link = L.polyline([at, entry.gatewayAt], style).addTo(map);
     layers.push(entry.link);
   } else {
     entry.link.setLatLngs([at, entry.gatewayAt]);
-    entry.link.setStyle({
-      color: CLEANING_COLOR.progress,
-      weight: 2,
-      opacity: 0.9,
-      dashArray: LINK_DASH,
-    });
+    entry.link.setStyle(style);
   }
-  marks.forEach((other) => {
-    const el = other.link?.getElement?.();
-    if (el) el.classList.toggle("robot-link-signal", other === entry);
-  });
 }
 
 function markerPhase(robot) {
@@ -276,7 +268,53 @@ export default function GatewayMap({
   const pendingPoints = useRef(new Map());
   const moveFrame = useRef(0);
   const applyMoves = useRef(() => {});
+  const linkTimers = useRef(new Map());
   const isMounted = useRef(true);
+
+  const clearLinkTimers = () => {
+    linkTimers.current.forEach((id) => clearTimeout(id));
+    linkTimers.current.clear();
+  };
+
+  const paintGatewayLink = (entry, at, uplink) => {
+    const map = leafletMap.current;
+    const L = window.L;
+    if (!entry || !map || !L) return;
+    const robotNo = entry.robot?.robot_no;
+    if (uplink && robotNo) {
+      const prev = linkTimers.current.get(robotNo);
+      if (prev) clearTimeout(prev);
+      const token = Date.now() + UPLINK_LINK_MS;
+      entry.yellowUntil = token;
+      const timer = setTimeout(() => {
+        linkTimers.current.delete(robotNo);
+        const live = robotMarks.current.get(robotNo);
+        if (!live || live.yellowUntil !== token) return;
+        live.yellowUntil = 0;
+        const pos = robotLatLng(live.robot);
+        paintRobotLink(
+          window.L,
+          leafletMap.current,
+          layers.current,
+          live,
+          pos,
+          gatewayLinkColor(live.robot),
+        );
+      }, UPLINK_LINK_MS);
+      linkTimers.current.set(robotNo, timer);
+    }
+    const yellow = entry.yellowUntil && Date.now() < entry.yellowUntil;
+    paintRobotLink(
+      L,
+      map,
+      layers.current,
+      entry,
+      at,
+      yellow ? GATEWAY_LINK.yellow : gatewayLinkColor(entry.robot),
+    );
+  };
+  const paintGatewayLinkRef = useRef(paintGatewayLink);
+  paintGatewayLinkRef.current = paintGatewayLink;
 
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapError, setMapError] = useState(null);
@@ -328,12 +366,14 @@ export default function GatewayMap({
       pendingPoints.current.forEach(({ trackPoint, finished, failed, startedAt, finishedAt }, robotNo) => {
         const entry = robotMarks.current.get(robotNo);
         const point = trackPoint ?? entry?.robot.track_point;
-        if (
-          !entry?.marker ||
-          (entry.robot.track_point === point &&
-            entry.robot.cleaning_finished === finished &&
-            entry.robot.cleaning_failed === failed)
-        ) {
+        if (!entry?.marker) return;
+        const unchanged =
+          entry.robot.track_point === point &&
+          entry.robot.cleaning_finished === finished &&
+          entry.robot.cleaning_failed === failed;
+        if (unchanged) {
+          const stay = robotLatLng(entry.robot);
+          if (stay) paintGatewayLinkRef.current(entry, stay, true);
           return;
         }
         const robot = {
@@ -364,7 +404,7 @@ export default function GatewayMap({
           entry.stuck = stuck;
         }
         const tone = cleaningTone(robot);
-        syncUplinkLink(L, map, layers.current, robotMarks.current, entry, at, robot);
+        paintGatewayLinkRef.current(entry, at, true);
         if (entry.tone !== tone) {
           const toneColor = CLEANING_COLOR[tone];
           entry.pins?.forEach((pin) => {
@@ -421,6 +461,7 @@ export default function GatewayMap({
       socket.off("robotPositionUpdate", onUpdate);
       if (moveFrame.current) cancelAnimationFrame(moveFrame.current);
       moveFrame.current = 0;
+      clearLinkTimers();
     };
   }, [site_id, mapLoaded]);
 
@@ -466,6 +507,7 @@ export default function GatewayMap({
 
     const L = window.L;
     const map = leafletMap.current;
+    clearLinkTimers();
 
     safeRemoveLayers(layers.current);
     layers.current = [];
@@ -660,6 +702,7 @@ export default function GatewayMap({
         popup,
         numberPin,
       });
+      paintGatewayLinkRef.current(robotMarks.current.get(robot.robot_no), [lat, lng], false);
     });
 
     const fitRobotSize = () => {
@@ -683,6 +726,7 @@ export default function GatewayMap({
     return () => {
       safeRemoveLayers(layers.current);
       layers.current = [];
+      clearLinkTimers();
       const m = leafletMap.current;
       leafletMap.current = null;
       setTimeout(() => {
@@ -704,14 +748,6 @@ export default function GatewayMap({
         }
         @keyframes robot-gear-spin-cw { to { transform: rotate(360deg); } }
         @keyframes robot-gear-spin-ccw { to { transform: rotate(-360deg); } }
-        @keyframes robot-link-signal { to { stroke-dashoffset: -72; } }
-        .robot-link-signal {
-          animation: robot-link-signal 7s linear infinite;
-        }
-        .leaflet-container.leaflet-dragging .robot-link-signal,
-        .leaflet-container.leaflet-zoom-anim .robot-link-signal {
-          animation-play-state: paused;
-        }
         .taypro-robot-icon { background: transparent; border: none; }
         @keyframes spin { to { transform:rotate(360deg); } }
 
