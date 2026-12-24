@@ -94,6 +94,7 @@ import CreateTechnicianPreventivemaintanance from "./views/site-technician/preve
 import UpdateTechnicianPreventivemaintanance from "./views/site-technician/preventive-maintanance-dashboard/UpdateTechnicianPreventivemaintanance";
 import ViewTechnicianPreventivemaintananceQuaterly from "./views/site-technician/preventive-maintanance-dashboard/ViewTechnicianPreventivemaintananceQuaterly";
 import BatteryAndTemperature from "./views/master-admin/robots/BatteryAndTemperature";
+import DockCharge from "./views/master-admin/robots/DockCharge";
 import PreventiveMaintenanceList from "./views/client-admin/preventive-maintenance-dashboard/PreventiveMaintenanceList";
 import KeyMaintenanceMatrix from "./views/master-admin/service-tickets/KeyMaintenanceMatrix";
 import UserBasedLinkDashboard from "./views/dashboard/UserBasedLinkDashboard";
@@ -1623,6 +1624,15 @@ const routes = [
     element: (
       <MasterAdminRoute>
         <BatteryAndTemperature />
+      </MasterAdminRoute>
+    ),
+  },
+  {
+    path: "/master-admin/dock-charge",
+    name: "Dock Charge",
+    element: (
+      <MasterAdminRoute>
+        <DockCharge />
       </MasterAdminRoute>
     ),
   },

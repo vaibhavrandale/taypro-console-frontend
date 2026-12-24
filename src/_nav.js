@@ -263,6 +263,11 @@ const _nav = [
           },
           {
             component: CNavItem,
+            name: "Dock Charge",
+            to: "/master-admin/dock-charge",
+          },
+          {
+            component: CNavItem,
             name: "Robot Commands",
             to: "/master-admin/robot-commands",
           },
