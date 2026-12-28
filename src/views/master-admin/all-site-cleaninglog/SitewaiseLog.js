@@ -339,13 +339,23 @@ const SitewaiseLog = () => {
     mergedData.push(["Failure Logs"]);
 
     if (cleaning_failures?.length) {
-      mergedData.push(["Sr No", "Robot No", "Block", "Error Type", "Comments"]);
+      mergedData.push([
+        "Sr No",
+        "Robot No",
+        "Block",
+        "Failure At",
+        "Error Type",
+        "Comments",
+      ]);
 
       cleaning_failures.forEach((log, index) => {
+        const failureAt =
+          log.cleaning?.battery_dead_at || log.cleaning?.cleaning_cancelled_at;
         mergedData.push([
           index + 1,
           log.robot_no || "N/A",
           log.block || "N/A",
+          failureAt ? new Date(failureAt).toLocaleString() : "N/A",
           log.cleaning?.battery_dead ? "Incomplete" : "Cleaning Cancelled",
           log.comments,
         ]);
@@ -1552,6 +1562,7 @@ const SitewaiseLog = () => {
                           <CTableHeaderCell>
                             Cleaning Percentage
                           </CTableHeaderCell>
+                          <CTableHeaderCell>Failure At</CTableHeaderCell>
                           <CTableHeaderCell>Error Type</CTableHeaderCell>
                           <CTableHeaderCell>Comments</CTableHeaderCell>
                         </CTableRow>
@@ -1624,6 +1635,23 @@ const SitewaiseLog = () => {
                                   </CProgress>
                                 </CTableDataCell>
                                 <CTableDataCell>
+                                  {log.cleaning?.battery_dead_at ||
+                                  log.cleaning?.cleaning_cancelled_at
+                                    ? new Date(
+                                        log.cleaning?.battery_dead_at ||
+                                          log.cleaning?.cleaning_cancelled_at,
+                                      ).toLocaleString("en-GB", {
+                                        day: "2-digit",
+                                        month: "2-digit",
+                                        year: "numeric",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                        second: "2-digit",
+                                        hour12: true,
+                                      })
+                                    : "N/A"}
+                                </CTableDataCell>
+                                <CTableDataCell>
                                   {log.cleaning?.battery_dead
                                     ? "In Complete"
                                     : "Cleaning Cancelled"}
@@ -1634,7 +1662,7 @@ const SitewaiseLog = () => {
                           })
                         ) : (
                           <CTableRow>
-                            <CTableDataCell colSpan={7} className="text-start">
+                            <CTableDataCell colSpan={8} className="text-start">
                               No error logs found for the selected date.
                             </CTableDataCell>
                           </CTableRow>
