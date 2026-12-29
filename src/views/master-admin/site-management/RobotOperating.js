@@ -2405,6 +2405,8 @@ const CMD = {
   actuatorDisable: "ILD",
   trackerEnable: "KTE",
   trackerDisable: "KTD",
+  currentSenseDisable: "6C",
+  currentSenseEnable: "6D",
 };
 
 const ROLE_ROUTES = {
@@ -3740,6 +3742,21 @@ const RobotOperating = () => {
                       key: "tracker-off",
                       label: "Disable",
                       cmd: CMD.trackerDisable,
+                      variant: "danger",
+                    })}
+                  </div>
+                  <div className="ro-btn-row">
+                    <span className="ro-sub-label">Current sense</span>
+                    {btn({
+                      key: "current-sense-on",
+                      label: "Enable",
+                      cmd: CMD.currentSenseEnable,
+                      variant: "success",
+                    })}
+                    {btn({
+                      key: "current-sense-off",
+                      label: "Disable",
+                      cmd: CMD.currentSenseDisable,
                       variant: "danger",
                     })}
                   </div>

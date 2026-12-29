@@ -37,6 +37,8 @@ export const BASE64_EVENT_MAP = {
   "8Q==": { desc: "Wheel Motor Fault", code: "F1", type: "robot_alert" },
   "/g==": { desc: "Cleaning Metrics Reset", code: "FE", type: "robot_alert" },
   "/w==": { desc: "Reset EEPROM Value", code: "FF", type: "robot_alert" },
+  "bA==": { desc: "Disable Current Sense", code: "6C", type: "robot_alert" },
+  "bQ==": { desc: "Enable Current Sense", code: "6D", type: "robot_alert" },
 
   /* MDS */
   "UA==": { desc: "MDS returned at 1st location", code: "50", type: "mds" },
